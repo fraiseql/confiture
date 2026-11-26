@@ -226,6 +226,7 @@ CANONICAL_EXIT_CODES: dict[str, int] = {
     "SCHEMA_202": 4,
     "SCHEMA_205": 4,  # psql meta-command refused before psql runs
     "SCHEMA_206": 0,  # carve-out: a build warning in the envelope, never fatal (#268)
+    "SCHEMA_207": 4,  # an emit-ddl file declaring a format confiture does not read
     # SYNC family → 5.
     "SYNC_001": 5,
     # DIFFER family → 5.

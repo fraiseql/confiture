@@ -14,6 +14,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **A desired-state file that declares an emit-ddl format confiture does not
+  read is refused (`SCHEMA_207`, exit 4).** `fraiseql compile --emit-ddl` heads
+  each file with `-- fraiseql emit-ddl format N`; `migrate diff --to/--from`
+  reads formats 1 and 2, and a file declaring another (or a format that is not a
+  number) is refused by name instead of being diffed as if nothing had changed.
+  Only the first line counts, and a file without the line is read as before;
+  the differ still never learns what an artifact is.
+
 ### Fixed
 
 - **A SQL-standard routine body (`RETURN expr`, `BEGIN ATOMIC … END`) is compared,
