@@ -60,6 +60,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a second scratch database on the same server and the two databases are compared at
   drift's materialised tier, every section read; any difference refuses (`VALID_006`).
   `SchemaDriftDetector.compare_with_schema_sql` is the file comparison over SQL text.
+- ⚠️ **`ssh_tunnel` checks the server's host key strictly.** The tunnel ran ssh with
+  `StrictHostKeyChecking=accept-new`, trusting whatever key the first connection
+  presented. It now runs with `StrictHostKeyChecking=yes`: a host not already in the
+  known_hosts file refuses the tunnel. Record its key first (`ssh-keyscan`, fingerprint
+  checked out of band), or set `ssh_tunnel.accept_new_host_keys: true` for the old
+  behaviour. `ssh_tunnel.known_hosts_file` names the file ssh checks against.
 - ⚠️ **Drift reports a routine that runs as someone else.** `ALTER FUNCTION … SECURITY
   DEFINER` on the database, or a `SET search_path` dropped from one, was no drift: a
   routine's redefinition was not reported at all, its body being no drift kind. Where the

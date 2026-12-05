@@ -159,6 +159,26 @@ confiture sync --from production --to local
 
 Before 1.41.0 `sync` ignored `ssh_tunnel` and connected straight to `database_url`.
 
+The bastion's host key is checked strictly: ssh refuses a host it does not already know,
+so a first connection cannot be intercepted. Record the key once, after checking its
+fingerprint against the one the bastion's administrator gives you:
+
+```bash
+ssh-keyscan bastion.example.com >> ~/.ssh/known_hosts
+ssh-keygen -lf ~/.ssh/known_hosts   # compare the fingerprint out of band
+```
+
+`known_hosts_file` points ssh at another file (a CI runner's, say); `accept_new_host_keys:
+true` trusts a key ssh has never seen and records it, the behaviour before this check was
+strict. Use it only where the first connection's network is trusted.
+
+```yaml
+ssh_tunnel:
+  host: bastion.example.com
+  known_hosts_file: ~/deploy/known_hosts
+  accept_new_host_keys: false   # the default
+```
+
 ---
 
 ## Realistic data for a pg_tviews TVIEW

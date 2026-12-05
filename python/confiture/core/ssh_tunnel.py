@@ -77,10 +77,15 @@ def _build_ssh_cmd(config: SshTunnelConfig, local_port: int) -> list[str]:
         "-L",
         forward,
         "-o",
-        "StrictHostKeyChecking=accept-new",
+        f"StrictHostKeyChecking={'accept-new' if config.accept_new_host_keys else 'yes'}",
         "-o",
         f"ConnectTimeout={config.timeout_s}",
     ]
+
+    if config.known_hosts_file:
+        # ssh splits an option value on whitespace; quoted, a path is one file.
+        known_hosts = Path(config.known_hosts_file).expanduser()
+        cmd += ["-o", f'UserKnownHostsFile="{known_hosts}"']
 
     if config.identity_file:
         cmd += ["-i", str(Path(config.identity_file).expanduser())]
