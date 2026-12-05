@@ -112,8 +112,13 @@ more of them.
 
 - A table whose `ENABLE` or `FORCE ROW LEVEL SECURITY` differs is `row_security_mismatch`
   (critical), at every tier.
-- A redefined domain, composite or range type, policy or rule is `object_definition_mismatch`
+- A redefined domain, composite or range type or rule is `object_definition_mismatch`
   (warning). At the structural tier, the text of an expression in it is not compared.
+- A redefined policy is `object_definition_mismatch` (critical), and so is a policy the
+  database holds on a table the tree declares and the tree does not (`extra_object`,
+  critical). At the structural tier its `USING` and `WITH CHECK` are compared as the
+  database's server plans them (`EXPLAIN`, nothing executed); a policy that server cannot
+  plan — no `SELECT` on its table — is a warning that says so.
 - A changed CHECK is `constraint_mismatch` (critical) when PostgreSQL gave it one name on
   both sides, as it does for an unnamed CHECK built from one statement, and
   `missing_constraint` plus `extra_constraint` otherwise. At the structural tier, the

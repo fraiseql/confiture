@@ -54,6 +54,10 @@ ALLOWED: dict[str, str] = {
         "an `ignore_tables` entry from configuration, matched against drift's own "
         "`schema.table` labels"
     ),
+    "core/drift.py:_policy_on": (
+        "a policy's identity, `table.policy`, as both readers build it; a name that needs "
+        "quotes, a dot among them, is refused before drift compares (DIFFER_403)"
+    ),
     "core/ledger.py:probe_ledger": "the configured `tracking_table`, `schema.table` or bare",
     "core/ledger.py:find_ledger_relations": "the configured `tracking_table`, `schema.table` or bare",
     "core/ledger.py:split_qualified_table": "the configured `tracking_table`, `schema.table` or bare",

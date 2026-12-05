@@ -40,6 +40,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   **critical**, so `confiture drift` now exits 1 where it exited 0. The model goldens,
   `schema-model.schema.json` and the drift type enum in `_common.schema.json` carry the
   new fields and type.
+- ⚠️ **Drift fails on any difference in a policy.** A policy the database defines
+  otherwise (command, roles, permissive or restrictive, `USING`, `WITH CHECK`) was an
+  `object_definition_mismatch` **warning**, and a policy the database holds that the tree
+  does not was an `extra_object` **info**, or nothing when the tree declared no policy:
+  both exited 0, though a permissive `USING (true)` OR-ed onto a table's own policies
+  opens every row. A redefined policy is now critical, and so is a stray policy on a
+  table the tree declares, whatever `drift.extra_objects` says. Without a scratch server
+  a policy's `USING` and `WITH CHECK` were compared for presence alone, so `USING (true)`
+  in place of a tenant check was no drift at all; they are now planned by the database's
+  own server (`EXPLAIN (VERBOSE, COSTS OFF)`, read-only, nothing executed) and compared,
+  and a policy that server cannot plan (the role has no `SELECT` on its table) is a
+  warning that says so rather than a silent pass.
 
 ## [1.49.0] - 2026-11-13
 

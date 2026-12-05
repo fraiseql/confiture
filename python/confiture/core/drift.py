@@ -34,6 +34,7 @@ from confiture.core.differ import (
     stated_side,
 )
 from confiture.core.ledger import bookkeeping_tables
+from confiture.core.policy_expressions import expressions_differ
 from confiture.core.relation_exclusion import Exclusion
 from confiture.core.schema_analyzer import SchemaAnalyzer
 from confiture.core.schema_change import (
@@ -1041,7 +1042,9 @@ class _Findings:
         **extra** one is INFO, and only of a kind the tree declares at least one
         of, in a schema it declares one in: "this project does not manage views
         here" and "this project has lost all its views" are indistinguishable from
-        an empty expected set. Only the kinds both sides read are compared:
+        an empty expected set. A policy on a table the tree declares is the
+        exception: it is reported whatever the tree declares, and critical, as a
+        redefined policy is. Only the kinds both sides read are compared:
         silence from a section nobody asked the catalogue about is not absence.
 
         A matview whose indexes differ is not redefined: its index findings are
@@ -1070,6 +1073,7 @@ class _Findings:
         kinds = {obj.ref.kind for obj in declared}
         schemas = {obj.ref.schema for obj in declared}
         every = self.extra_objects == "all"
+        guarded = _declared_tables(self.expected)
         extra = [
             _object_for(live, c.ref, c.obj.signature)
             for c in changes
@@ -1077,6 +1081,7 @@ class _Findings:
             and (
                 (c.ref.kind in kinds and c.ref.schema in schemas)
                 or (every and c.ref.kind in OTHER_OBJECT_KINDS)
+                or _policy_on(c.ref, guarded)
             )
         ]
         for obj in sorted(missing, key=_order):
@@ -1095,12 +1100,7 @@ class _Findings:
             report.drift_items.append(
                 DriftItem(
                     drift_type=_OBJECT_DRIFT_TYPES[obj.ref.kind][1],
-                    # Asked for every stray object, for a gate to escalate: a warning.
-                    severity=(
-                        DriftSeverity.WARNING
-                        if every and obj.ref.kind in OTHER_OBJECT_KINDS
-                        else DriftSeverity.INFO
-                    ),
+                    severity=_extra_severity(obj.ref, guarded, every=every),
                     object_name=obj.catalogued,
                     subject=obj.subject,
                     expected=None,
@@ -1165,13 +1165,88 @@ class _Findings:
         obj = _other(ref, declared)
         return DriftItem(
             drift_type=REDEFINED_DRIFT_TYPES[ref.kind],
-            severity=DriftSeverity.WARNING,
+            # A policy is an access rule: any difference in one is critical.
+            severity=DriftSeverity.CRITICAL if ref.kind == "policy" else DriftSeverity.WARNING,
             object_name=obj.written,
             subject=obj.subject,
             expected=declared.definition,
             actual=live.definition,
             message=f"{_kind_label(ref.kind)} '{obj.written}' is defined differently in database",
         )
+
+
+def _declared_tables(model: SchemaModel) -> frozenset[tuple[str, str]]:
+    """``(schema, name)`` of every table *model* declares, as a policy's identity names it."""
+    return frozenset((t.schema or DEFAULT_SCHEMA, t.name) for t in model.tables.values())
+
+
+def _policy_on(ref: ObjectRef, tables: frozenset[tuple[str, str]]) -> bool:
+    """Whether *ref* is a policy on one of *tables*: its name is ``table.policy``."""
+    return ref.kind == "policy" and (ref.schema, ref.name.partition(".")[0]) in tables
+
+
+def _extra_severity(
+    ref: ObjectRef, tables: frozenset[tuple[str, str]], *, every: bool
+) -> DriftSeverity:
+    """How a stray object is graded.
+
+    A policy on a table the tree declares is critical: a permissive one is OR-ed
+    into the table's own, so it can open every row the tree's policies guard.
+    Asked for every stray object, for a gate to escalate, any other is a warning;
+    otherwise information.
+    """
+    if _policy_on(ref, tables):
+        return DriftSeverity.CRITICAL
+    return DriftSeverity.WARNING if every and ref.kind in OTHER_OBJECT_KINDS else DriftSeverity.INFO
+
+
+def _policy_expression_findings(
+    conn: psycopg.Connection,
+    expected: SchemaModel,
+    actual: SchemaModel,
+    reported: Iterable[DriftItem],
+) -> list[DriftItem]:
+    """Each policy whose ``USING`` or ``WITH CHECK`` the database holds otherwise.
+
+    The structural comparison reads a policy's expressions for presence alone; this
+    asks the database's server whether the two say the same
+    (:func:`~confiture.core.policy_expressions.expressions_differ`). A policy already
+    reported redefined is not asked again. One the server cannot plan is a warning
+    that says so: the comparison it needed did not happen.
+    """
+    done = {
+        (item.subject.schema, item.subject.name)
+        for item in reported
+        if item.subject is not None and item.subject.kind == "policy"
+    }
+    findings: list[DriftItem] = []
+    for ref in sorted(expected.other_objects, key=lambda r: (r.schema, r.name)):
+        declared, live = expected.other_objects[ref], actual.other_objects.get(ref)
+        if ref.kind != "policy" or live is None or (ref.schema, declared.name) in done:
+            continue
+        if declared.definition is None or live.definition is None:
+            continue
+        differs, why = expressions_differ(conn, declared.definition, live.definition)
+        if differs is False:
+            continue
+        obj = _other(ref, declared)
+        findings.append(
+            DriftItem(
+                drift_type=DriftType.OBJECT_DEFINITION_MISMATCH,
+                severity=DriftSeverity.CRITICAL if differs else DriftSeverity.WARNING,
+                object_name=obj.written,
+                subject=obj.subject,
+                expected=declared.definition,
+                actual=live.definition,
+                message=(
+                    f"Policy '{obj.written}' is defined differently in database ({why})"
+                    if differs
+                    else f"Policy '{obj.written}' expressions could not be compared on this "
+                    f"server ({why}); compare with a scratch server (drift.scratch_url)"
+                ),
+            )
+        )
+    return findings
 
 
 def _column_finding(
@@ -1410,9 +1485,15 @@ class SchemaDriftDetector:
         constants = server_constants(self.connection, self._kept(expected))
         creates = any(ref.kind == "extension" for ref in expected.other_objects)
         requires = live_catalog.extension_requirements(self.connection) if creates else {}
-        return self._compare(
+        report = self._compare(
             expected, actual, replace(_POLICY, constants=constants, requires=requires)
         )
+        report.drift_items.extend(
+            _policy_expression_findings(
+                self.connection, self._kept(expected), self._kept(actual), report.drift_items
+            )
+        )
+        return report
 
     def _compare(
         self, expected: SchemaModel, actual: SchemaModel, policy: ComparisonPolicy

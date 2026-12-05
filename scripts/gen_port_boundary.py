@@ -121,6 +121,7 @@ ROWS: dict[str, tuple[str, str]] = {
     "migrator.py": (GLUE, ORCHESTRATION),
     "ownership_fixer.py": (GLUE, ORCHESTRATION),
     "pg_tviews_update.py": (GLUE, ORCHESTRATION),
+    "policy_expressions.py": (GLUE, ORCHESTRATION),
     "preconditions.py": (GLUE, ORCHESTRATION),
     "preflight.py": (GLUE, ORCHESTRATION),
     "psql_applier.py": (GLUE, ORCHESTRATION),

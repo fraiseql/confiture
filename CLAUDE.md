@@ -693,6 +693,7 @@ confiture/
 │   │   ├── pgtap_generator.py    # Generate pgTAP test scaffolds from PostgreSQL functions
 │   │   ├── plpgsql_fragments.py  # Every SQL fragment in a compiled PL/pgSQL body, read by the statement i…
 │   │   ├── plpgsql_parse.py      # Compiling a PL/pgSQL body with a compiler that has no catalogue (#270,…
+│   │   ├── policy_expressions.py # Whether two policies' ``USING`` and ``WITH CHECK`` say the same thing
 │   │   ├── preconditions.py      # Migration preconditions for fail-fast validation
 │   │   ├── preflight.py          # Pre-flight migration checks
 │   │   ├── progress.py           # Progress tracking for long-running operations

@@ -34,6 +34,9 @@ ALLOWED: dict[str, str] = {
         "one expression (`SELECT <default>`), one TVIEW query or one `function_reads` key "
         "(`DROP FUNCTION <key>`), never a file"
     ),
+    "python/confiture/core/policy_expressions.py": (
+        "re-parses one `CREATE POLICY` definition `ddl_objects` or `live_catalog` rendered"
+    ),
     "python/confiture/core/fk_extractor.py": (
         "one statement span cut from text `build.two_pass` has already blanked"
     ),

@@ -211,7 +211,8 @@ ExtraObjectsOpt = Annotated[
         "--extra-objects",
         help="With --check-live-drift: 'all' reports every stray schema, extension, policy, … "
         "as a warning extra_object; 'declared' (default) only those of a kind the DDL "
-        "declares, as info. Also drift.extra_objects in the config",
+        "declares, as info. A policy on a table the DDL declares is always reported, as "
+        "critical. Also drift.extra_objects in the config",
     ),
 ]
 ExcludeOpt = Annotated[
