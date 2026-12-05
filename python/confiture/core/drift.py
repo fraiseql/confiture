@@ -85,6 +85,7 @@ from confiture.core.schema_model import (
     Index,
     ObjectRef,
     OtherObject,
+    Routine,
     RoutineKind,
     SchemaModel,
     Signature,
@@ -124,6 +125,7 @@ class DriftType(Enum):
     EXTRA_CONSTRAINT = "extra_constraint"
     CONSTRAINT_MISMATCH = "constraint_mismatch"
     ROW_SECURITY_MISMATCH = "row_security_mismatch"
+    ROUTINE_SECURITY_MISMATCH = "routine_security_mismatch"
     MISSING_VIEW = "missing_view"
     EXTRA_VIEW = "extra_view"
     MISSING_MATVIEW = "missing_matview"
@@ -669,7 +671,8 @@ UNRENDERED_REDEFINITIONS: dict[str, str] = {
     **dict.fromkeys(
         ("function", "procedure", "aggregate"),
         "a changed body is no drift kind; compare bodies with "
-        "`migrate validate --check-signatures --check-body`",
+        "`migrate validate --check-signatures --check-body`. Who the routine runs as is "
+        "(`routine_security_mismatch`)",
     ),
 }
 
@@ -1135,6 +1138,49 @@ class _Findings:
             key=lambda ref: (ref.schema, ref.name),
         )
         report.drift_items.extend(self._redefined_view(ref) for ref in views)
+        report.drift_items.extend(
+            item
+            for c in sorted(
+                (c for c in changes if isinstance(c, ObjectReplaced)),
+                key=lambda c: _order_ref(c.ref),
+            )
+            if c.ref.kind in get_args(RoutineKind)
+            and (item := self._routine_security(c)) is not None
+        )
+
+    def _routine_security(self, change: ObjectReplaced) -> DriftItem | None:
+        """A routine the database runs as someone else, or with an unpinned ``search_path``.
+
+        ``SECURITY DEFINER`` runs a routine with its owner's privileges; one whose
+        ``search_path`` is not pinned resolves names a caller can plant. A changed
+        body is not drift, so only these two are read from the redefinition.
+        """
+        declared = _overload(self.expected, change.ref, change.new.signature)
+        live = _overload(self.actual, change.ref, change.old.signature)
+        if declared is None or live is None:
+            return None
+        wanted = _security(declared)
+        held = _security(live)
+        if wanted == held:
+            return None
+        subject = DriftSubject(
+            change.ref.schema,
+            None,
+            declared.name,
+            arguments=tuple(
+                name if schema is None else f"{schema}.{name}"
+                for schema, name in declared.signature_key
+            ),
+        )
+        return DriftItem(
+            drift_type=DriftType.ROUTINE_SECURITY_MISMATCH,
+            severity=DriftSeverity.CRITICAL,
+            object_name=declared.identity,
+            subject=subject,
+            expected=wanted,
+            actual=held,
+            message=f"Routine '{declared.identity}' runs {held} in database, expected {wanted}",
+        )
 
     def _redefined_view(self, ref: ObjectRef) -> DriftItem:
         """A view or matview whose query the database holds otherwise (#719).
@@ -1173,6 +1219,25 @@ class _Findings:
             actual=live.definition,
             message=f"{_kind_label(ref.kind)} '{obj.written}' is defined differently in database",
         )
+
+
+def _order_ref(ref: ObjectRef) -> tuple[str, str, str, str]:
+    return (ref.kind, ref.schema, ref.name, str(ref.signature))
+
+
+def _overload(model: SchemaModel, ref: ObjectRef, signature: Signature | None) -> Routine | None:
+    """The overload of *ref*'s bucket in *model* whose arguments are *signature*."""
+    return next(
+        (r for r in model.routines.get(ref, ()) if signatures_match(signature, r.signature_key)),
+        None,
+    )
+
+
+def _security(routine: Routine) -> str:
+    """Who *routine* runs as, and whether its ``search_path`` is pinned, as a finding says it."""
+    runs_as = "SECURITY DEFINER" if routine.security_definer else "SECURITY INVOKER"
+    pinned = "search_path pinned" if routine.search_path_pinned else "search_path not pinned"
+    return f"{runs_as}, {pinned}"
 
 
 def _declared_tables(model: SchemaModel) -> frozenset[tuple[str, str]]:

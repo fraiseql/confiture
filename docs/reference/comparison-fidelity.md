@@ -112,6 +112,9 @@ more of them.
 
 - A table whose `ENABLE` or `FORCE ROW LEVEL SECURITY` differs is `row_security_mismatch`
   (critical), at every tier.
+- A routine whose `SECURITY DEFINER` / `INVOKER`, or whose pinned `search_path`, differs is
+  `routine_security_mismatch` (critical), at every tier. A changed body alone is still no
+  finding.
 - A redefined domain, composite or range type or rule is `object_definition_mismatch`
   (warning). At the structural tier, the text of an expression in it is not compared.
 - A redefined policy is `object_definition_mismatch` (critical), and so is a policy the

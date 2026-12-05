@@ -80,6 +80,7 @@ _DRIFT_FAMILY: dict[DriftType, str] = {
     DriftType.EXTRA_CONSTRAINT: "constraint",
     DriftType.CONSTRAINT_MISMATCH: "constraint",
     DriftType.ROW_SECURITY_MISMATCH: "row_security",
+    DriftType.ROUTINE_SECURITY_MISMATCH: "object",
     DriftType.MISSING_VIEW: "object",
     DriftType.EXTRA_VIEW: "object",
     DriftType.MISSING_MATVIEW: "object",
@@ -120,7 +121,11 @@ def _drift_key(item: DriftItem) -> Key:
     assert subject is not None, item
     family = _DRIFT_FAMILY[item.drift_type]
     if family == "object":
-        if item.drift_type in {DriftType.MISSING_ROUTINE, DriftType.EXTRA_ROUTINE}:
+        if item.drift_type in {
+            DriftType.MISSING_ROUTINE,
+            DriftType.EXTRA_ROUTINE,
+            DriftType.ROUTINE_SECURITY_MISMATCH,
+        }:
             return (family, subject.schema, None, subject.name)
         if item.drift_type in {DriftType.MISSING_TRIGGER, DriftType.EXTRA_TRIGGER}:
             return (family, subject.schema, None, f"{subject.relation}.{subject.name}")

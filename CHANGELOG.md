@@ -60,6 +60,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a second scratch database on the same server and the two databases are compared at
   drift's materialised tier, every section read; any difference refuses (`VALID_006`).
   `SchemaDriftDetector.compare_with_schema_sql` is the file comparison over SQL text.
+- ⚠️ **Drift reports a routine that runs as someone else.** `ALTER FUNCTION … SECURITY
+  DEFINER` on the database, or a `SET search_path` dropped from one, was no drift: a
+  routine's redefinition was not reported at all, its body being no drift kind. Where the
+  tree and the database differ in `SECURITY DEFINER` / `INVOKER` or in whether the
+  `search_path` is pinned, drift now reports the new `routine_security_mismatch`,
+  **critical**; a changed body alone is still no finding. The drift type enum in
+  `_common.schema.json` carries it.
 
 ## [1.49.0] - 2026-11-13
 
