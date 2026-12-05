@@ -3700,6 +3700,13 @@ MCP transport's defence against DNS rebinding. The token comes from `--token` or
 `CONFITURE_MCP_TOKEN`; the environment variable keeps it out of the process list.
 `--port` without a token is a usage error (exit 2), and none is generated for you.
 
+A built-in tool's path argument (`config_path`, `schema_file`) is read only under the
+directory the server was started in: a path that resolves outside it — absolute, through
+`..`, or through a symlink — is refused (JSON-RPC `-32602`) before anything opens it. A
+failed call answers with fixed text (`Tool call failed`); the detail is logged on the
+server's side (logger `confiture.core.mcp_server`, stderr by default), never sent to the
+client.
+
 ```bash
 export CONFITURE_MCP_TOKEN="$(openssl rand -hex 32)"
 confiture mcp --database-url "$DATABASE_URL" --port 8080

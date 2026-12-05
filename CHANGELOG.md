@@ -60,6 +60,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a second scratch database on the same server and the two databases are compared at
   drift's materialised tier, every section read; any difference refuses (`VALID_006`).
   `SchemaDriftDetector.compare_with_schema_sql` is the file comparison over SQL text.
+- ⚠️ **`confiture mcp` reads tool paths only under the directory it was started in.**
+  `config_path` and `schema_file` were opened wherever the client pointed them. A path
+  that resolves outside the server's working directory (absolute, `..`, or a symlink)
+  is now refused with JSON-RPC `-32602` before anything opens it; start the server from
+  the project root. A failed tool call answers with fixed text instead of the
+  exception's message, which could carry paths or the database server's text; the
+  detail is logged by `confiture.core.mcp_server` on the server's side.
+  `MCPServer(project_root=…)` sets the root for an embedding caller.
 - ⚠️ **`ssh_tunnel` checks the server's host key strictly.** The tunnel ran ssh with
   `StrictHostKeyChecking=accept-new`, trusting whatever key the first connection
   presented. It now runs with `StrictHostKeyChecking=yes`: a host not already in the

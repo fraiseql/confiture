@@ -10,9 +10,16 @@ Built-in tools (``confiture__*`` prefix):
 PostgreSQL stored functions are also exposed automatically, each under a tool
 name no other tool holds: a routine whose name a built-in or another routine's
 tool already holds is listed as ``<name>__<oid>``.
+
+A built-in tool's path argument (``config_path``, ``schema_file``) is the client's,
+so it is read only under the project root the server was started in: one that
+resolves elsewhere — absolute, through ``..``, through a symlink — is refused
+before anything opens it. A failed call answers with fixed text; the detail goes
+to this module's logger, on the server's side.
 """
 
 import json
+import logging
 import re
 import sys
 from collections import Counter
@@ -38,6 +45,21 @@ if TYPE_CHECKING:
 
 
 _MCP_PROTOCOL_VERSION = "2024-11-05"
+
+logger = logging.getLogger(__name__)
+
+#: JSON-RPC's code for a call whose arguments are refused.
+_INVALID_PARAMS = -32602
+#: What a client is told of a refused path, and of any other failed call: never
+#: the path, the exception or the server's message, which can carry what the
+#: client may not read.
+_PATH_REFUSED = "Path argument refused"
+_CALL_FAILED = "Tool call failed"
+
+
+class PathRefusedError(ValueError):
+    """A tool's path argument that resolves outside the project root."""
+
 
 # ── JSON Schema fragments used by built-in tools ──────────────────────────────
 
@@ -227,7 +249,9 @@ class MCPServer:
         schema: str = "public",
         name_pattern: str | None = None,
         expose_confiture_tools: bool = True,
+        project_root: Path | None = None,
     ) -> None:
+        """*project_root* bounds the built-in tools' path arguments (default: the working directory)."""
         require_mode(
             connection,
             autocommit=True,
@@ -241,6 +265,7 @@ class MCPServer:
         self._schema = schema
         self._name_pattern = name_pattern
         self._expose_confiture_tools = expose_confiture_tools
+        self._root = (project_root or Path.cwd()).resolve()
         self._catalog: FunctionCatalog | None = None
         self._pg_tools: dict[str, MCPTool] = {}
         self._routines: dict[str, FunctionInfo] = {}
@@ -254,6 +279,7 @@ class MCPServer:
         schema: str = "public",
         name_pattern: str | None = None,
         expose_confiture_tools: bool = True,
+        project_root: Path | None = None,
     ) -> MCPServer:
         """A server on a connection it opens to *database_url*, in autocommit, and owns."""
         server = cls(
@@ -261,6 +287,7 @@ class MCPServer:
             schema=schema,
             name_pattern=name_pattern,
             expose_confiture_tools=expose_confiture_tools,
+            project_root=project_root,
         )
         server._url = database_url
         return server
@@ -304,16 +331,30 @@ class MCPServer:
 
     # ── Built-in Confiture tool dispatch ─────────────────────────────────────
 
+    def _confined(self, arguments: dict[str, Any], key: str, default: str | None = None) -> Path:
+        """*arguments*' path under *key*, resolved, once it is shown to be under the root.
+
+        Resolving follows every symlink, so a link inside the root to a file outside
+        it resolves outside and is refused, as ``..`` and an absolute path are.
+        """
+        raw = arguments.get(key, default)
+        if not isinstance(raw, str) or not raw or "\0" in raw:
+            raise PathRefusedError(f"{key}: not a path: {raw!r}")
+        path = (self._root / raw).resolve()
+        if not path.is_relative_to(self._root):
+            raise PathRefusedError(f"{key}: {raw!r} resolves to {path}, outside {self._root}")
+        return path
+
     def _call_migrate_status(self, arguments: dict[str, Any]) -> dict[str, Any]:
 
-        config_path = Path(arguments["config_path"])
+        config_path = self._confined(arguments, "config_path")
         with _core_migrator.Migrator.from_config(config_path) as session:
             result = session.status()
         return result.to_dict()
 
     def _call_migrate_up(self, arguments: dict[str, Any]) -> dict[str, Any]:
 
-        config_path = Path(arguments["config_path"])
+        config_path = self._confined(arguments, "config_path")
         target: str | None = arguments.get("target")
         dry_run: bool = bool(arguments.get("dry_run", False))
         with _core_migrator.Migrator.from_config(config_path) as session:
@@ -322,7 +363,7 @@ class MCPServer:
 
     def _call_migrate_down(self, arguments: dict[str, Any]) -> dict[str, Any]:
 
-        config_path = Path(arguments["config_path"])
+        config_path = self._confined(arguments, "config_path")
         steps: int = int(arguments.get("steps", 1))
         dry_run: bool = bool(arguments.get("dry_run", False))
         with _core_migrator.Migrator.from_config(config_path) as session:
@@ -338,9 +379,9 @@ class MCPServer:
 
     def _call_drift_check(self, arguments: dict[str, Any]) -> dict[str, Any]:
 
-        schema_file: str = arguments.get("schema_file", "db/generated/schema_local.sql")
+        schema_file = self._confined(arguments, "schema_file", "db/generated/schema_local.sql")
         detector = SchemaDriftDetector(self._conn)
-        report = detector.compare_with_schema_file(schema_file)
+        report = detector.compare_with_schema_file(str(schema_file))
         return report.to_dict()
 
     # ── PostgreSQL function dispatch ──────────────────────────────────────────
@@ -418,8 +459,12 @@ class MCPServer:
             else:
                 return _error(msg_id, -32601, "Method not found")
             return {"jsonrpc": "2.0", "id": msg_id, "result": result}
-        except Exception as e:  # Reason: a JSON-RPC server answers every failure with an error response; nothing may escape the dispatch
-            return _error(msg_id, -32603, str(e))
+        except PathRefusedError:
+            logger.warning("MCP %s refused", method, exc_info=True)
+            return _error(msg_id, _INVALID_PARAMS, _PATH_REFUSED)
+        except Exception:  # Reason: a JSON-RPC server answers every failure with an error response; nothing may escape the dispatch
+            logger.exception("MCP %s failed", method)
+            return _error(msg_id, -32603, _CALL_FAILED)
 
     def serve_stdio(self) -> None:
         """Run the MCP server, reading JSON-RPC messages from stdin."""
