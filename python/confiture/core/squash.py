@@ -40,7 +40,7 @@ from confiture.core._migrator.discovery import (
 )
 from confiture.core._migrator.squashed import DIRECTIVE, archived_digest
 from confiture.core.checksum import compute_checksum
-from confiture.core.drift import SchemaDriftDetector, expected_schema
+from confiture.core.drift import SchemaDriftDetector
 from confiture.core.expected_db import ExpectedSchemaDB
 from confiture.core.ledger import (
     DEFAULT_TRACKING_TABLE,
@@ -51,7 +51,6 @@ from confiture.core.ledger import (
     table_identifier,
 )
 from confiture.core.migrator import replay_migrations
-from confiture.core.schema_read import read_text
 from confiture.core.step_runner import DONE, CheckpointStore
 from confiture.core.temp_database import clean_pg_dump_output, pg_dump_schema
 from confiture.exceptions import ConfigurationError, MigrationError, ValidationError
@@ -368,7 +367,14 @@ def _snapshot(
     build_sql: str | None,
     migration_table: str | None,
 ) -> tuple[str, str]:
-    """``(sql, source)``: the dumped replay, or the tree once a drift check says it is the same."""
+    """``(sql, source)``: the dumped replay, or the tree once a drift check says it is the same.
+
+    The tree becomes the baseline every later database is built from, so the check
+    builds it on a second scratch database and compares the two databases as
+    PostgreSQL holds them (drift's materialised tier), every section read: a
+    table's row-level security, a policy's command, roles and expressions, a
+    routine's security are compared exactly, not as the tree spells them.
+    """
     table = migration_table or DEFAULT_TRACKING_TABLE
     scratch = ExpectedSchemaDB(
         server_url, migrations_dir=migrations_dir, migration_table=migration_table
@@ -377,16 +383,9 @@ def _snapshot(
         if build_sql is None:
             raw = pg_dump_schema(scratch.url, exclude_tables=sorted(bookkeeping_tables(table)))
             return clean_pg_dump_output(raw, keep_extensions=True), "replay"
-        replayed = live_catalog.read(
-            conn,
-            schemas=live_catalog.user_schemas(conn),
-            routines=True,
-            views=True,
-            triggers=True,
-        )
-        report = SchemaDriftDetector(conn, ignore_tables=[table]).compare_schemas(
-            expected_schema(read_text(build_sql)).model, replayed
-        )
+        report = SchemaDriftDetector(
+            conn, ignore_tables=[table], scratch_url=server_url
+        ).compare_with_schema_sql(build_sql, schemas=live_catalog.user_schemas(conn))
     if report.drift_items:
         listed = "\n  ".join(item.message for item in report.drift_items)
         raise ValidationError(

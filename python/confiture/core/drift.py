@@ -1582,25 +1582,54 @@ class SchemaDriftDetector:
 
         source = load_desired_state(schema_file_path)
         read = _read_expected(lambda: read_segments(source.segments()))
+        report = self._against_read(read, source.read, default_schema)
+        report.expected_schema_source = f"file:{schema_file_path}"
+        return report
+
+    def compare_with_schema_sql(
+        self,
+        sql: str,
+        *,
+        schemas: Iterable[str] = (),
+        default_schema: str = DEFAULT_SCHEMA,
+    ) -> DriftReport:
+        """Compare the live database with the schema *sql* declares, as the file form does.
+
+        The live side reads the schemas the SQL declares or qualifies with, and
+        *schemas* besides: an object in a schema the SQL never names is then extra
+        rather than unseen.
+        """
+        read = _read_expected(lambda: read_text(sql))
+        report = self._against_read(read, lambda: sql, default_schema, schemas=schemas)
+        report.expected_schema_source = "sql"
+        return report
+
+    def _against_read(
+        self,
+        read: SchemaRead,
+        text: Callable[[], str],
+        default_schema: str,
+        *,
+        schemas: Iterable[str] = (),
+    ) -> DriftReport:
+        """The live database against the tree *read* is (*text*, its SQL, for a scratch build)."""
         expected = expected_schema(read, default_schema, exclude=self.exclude)
-        actual = self.get_live_schema(expected.schemas, objects=True)
+        read_in = expected.schemas | frozenset(schemas)
+        actual = self.get_live_schema(read_in, objects=True)
         # Before a scratch build, which would fail on the index rather than name it.
         refuse_undeclared_relations(
             stated_side(actual), replace(stated_side(expected.model), dangling=expected.dangling)
         )
         if self.scratch_url is None:
-            report = self.compare_schemas(expected.model, actual)
-        else:
-            built = materialised_side(
-                source.read(),
-                self.scratch_url,
-                read=read,
-                schemas=sorted(expected.schemas),
-                default_schema=default_schema,
-            )
-            report = self._compare(built.model, actual, _MATERIALISED)
-        report.expected_schema_source = f"file:{schema_file_path}"
-        return report
+            return self.compare_schemas(expected.model, actual)
+        built = materialised_side(
+            text(),
+            self.scratch_url,
+            read=read,
+            schemas=sorted(read_in),
+            default_schema=default_schema,
+        )
+        return self._compare(built.model, actual, _MATERIALISED)
 
     def _get_database_name(self) -> str:
         """Get current database name."""

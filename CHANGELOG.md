@@ -52,6 +52,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   own server (`EXPLAIN (VERBOSE, COSTS OFF)`, read-only, nothing executed) and compared,
   and a policy that server cannot plan (the role has no `SELECT` on its table) is a
   warning that says so rather than a silent pass.
+- ⚠️ **`migrate squash --from-build` proves the tree on a database built from it.** The
+  check that the tree is the schema the migrations build compared the tree's text with
+  the replayed database, without its policies and, until the entry above, without
+  row-level security: a tree missing `ENABLE` / `FORCE ROW LEVEL SECURITY`, or holding a
+  weaker policy, became the baseline of every later database. The tree is now built on
+  a second scratch database on the same server and the two databases are compared at
+  drift's materialised tier, every section read; any difference refuses (`VALID_006`).
+  `SchemaDriftDetector.compare_with_schema_sql` is the file comparison over SQL text.
 
 ## [1.49.0] - 2026-11-13
 
