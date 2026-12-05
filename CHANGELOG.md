@@ -50,8 +50,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a policy's `USING` and `WITH CHECK` were compared for presence alone, so `USING (true)`
   in place of a tenant check was no drift at all; they are now planned by the database's
   own server (`EXPLAIN (VERBOSE, COSTS OFF)`, read-only, nothing executed) and compared,
-  and a policy that server cannot plan (the role has no `SELECT` on its table) is a
-  warning that says so rather than a silent pass.
+  and a policy that server cannot plan (the role has no `SELECT` on its table) is
+  **critical** too, failing closed: its message says to grant the drift role `SELECT`
+  on the table or to compare with a scratch server (`drift.scratch_url` /
+  `--scratch-url`). A read-only drift role without `SELECT` on a table with policies
+  now exits non-zero until one of the two is done.
 - ⚠️ **`migrate squash --from-build` proves the tree on a database built from it.** The
   check that the tree is the schema the migrations build compared the tree's text with
   the replayed database, without its policies and, until the entry above, without

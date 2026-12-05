@@ -34,7 +34,7 @@ from confiture.core.differ import (
     stated_side,
 )
 from confiture.core.ledger import bookkeeping_tables
-from confiture.core.policy_expressions import expressions_differ
+from confiture.core.policy_expressions import expressions_differ, policy_clauses
 from confiture.core.relation_exclusion import Exclusion
 from confiture.core.schema_analyzer import SchemaAnalyzer
 from confiture.core.schema_change import (
@@ -75,6 +75,7 @@ from confiture.core.schema_change import (
     UniqueConstraintDropped,
     row_security_spelled,
 )
+from confiture.core.schema_identity import quote_identifier
 from confiture.core.schema_model import (
     DEFINED_OTHER_KINDS,
     OTHER_OBJECT_KINDS,
@@ -1276,8 +1277,9 @@ def _policy_expression_findings(
     The structural comparison reads a policy's expressions for presence alone; this
     asks the database's server whether the two say the same
     (:func:`~confiture.core.policy_expressions.expressions_differ`). A policy already
-    reported redefined is not asked again. One the server cannot plan is a warning
-    that says so: the comparison it needed did not happen.
+    reported redefined is not asked again. One the server cannot plan is critical
+    too, failing closed: the comparison it needed did not happen, and a policy not
+    shown to match may open every row. Its message says how to get the verdict.
     """
     done = {
         (item.subject.schema, item.subject.name)
@@ -1298,7 +1300,7 @@ def _policy_expression_findings(
         findings.append(
             DriftItem(
                 drift_type=DriftType.OBJECT_DEFINITION_MISMATCH,
-                severity=DriftSeverity.CRITICAL if differs else DriftSeverity.WARNING,
+                severity=DriftSeverity.CRITICAL,
                 object_name=obj.written,
                 subject=obj.subject,
                 expected=declared.definition,
@@ -1306,12 +1308,23 @@ def _policy_expression_findings(
                 message=(
                     f"Policy '{obj.written}' is defined differently in database ({why})"
                     if differs
-                    else f"Policy '{obj.written}' expressions could not be compared on this "
-                    f"server ({why}); compare with a scratch server (drift.scratch_url)"
+                    else _unplanned_policy(obj.written, live.definition, why)
                 ),
             )
         )
     return findings
+
+
+def _unplanned_policy(name: str, definition: str, why: str) -> str:
+    """Why policy *name* is critical though nothing was seen to differ, and what to do."""
+    schema, table, _ = policy_clauses(definition)
+    relation = ".".join(quote_identifier(part) for part in (schema or DEFAULT_SCHEMA, table))
+    return (
+        f"Policy '{name}' expressions could not be compared on this server ({why}), so "
+        "the policy is not shown to match the tree and is reported critical. Grant the "
+        f"drift role SELECT on the table (GRANT SELECT ON {relation} TO <role>), or "
+        "compare with a scratch server (drift.scratch_url / --scratch-url)"
+    )
 
 
 def _column_finding(

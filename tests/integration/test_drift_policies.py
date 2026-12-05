@@ -134,10 +134,14 @@ def test_drift_exits_non_zero_on_a_permissive_stray_policy(
     assert result.exit_code == 1, result.output
 
 
-def test_a_policy_the_server_cannot_plan_is_a_warning_that_says_so(
+def test_a_policy_the_server_cannot_plan_is_critical_and_says_what_to_do(
     tmp_path: Path, fresh_database_factory: Callable[[str], str]
 ) -> None:
-    """A role without ``SELECT`` on the table cannot plan its expressions: no false verdict."""
+    """A role without ``SELECT`` on the table cannot plan its expressions: drift fails closed.
+
+    An unproven policy is not a matching one: it is critical, and the message says
+    why and how to get a verdict (``SELECT`` for the role, or a scratch server).
+    """
     url = _built(
         fresh_database_factory,
         "DROP POLICY own_docs ON app.tb_doc",
@@ -156,5 +160,10 @@ def test_a_policy_the_server_cannot_plan_is_a_warning_that_says_so(
         finally:
             drop_roles(admin, role)
     (item,) = report.drift_items
-    assert (item.drift_type.value, item.severity.value) == ("object_definition_mismatch", "warning")
+    assert (item.drift_type.value, item.severity.value) == (
+        "object_definition_mismatch",
+        "critical",
+    )
     assert "could not be compared" in item.message
+    assert "GRANT SELECT ON app.tb_doc" in item.message
+    assert "scratch_url" in item.message
