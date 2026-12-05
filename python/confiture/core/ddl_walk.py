@@ -845,6 +845,22 @@ MODELLED_ELSEWHERE: dict[str, str] = {
         "ownership is its own expectation and its own drift type (`wrong_owner`), "
         "read from the live catalogue rather than folded out of DDL"
     ),
+    "AT_EnableRowSecurity": (
+        "`row_security_edit` reads it, and the inventory sets the table's "
+        "`row_security` / `force_row_security`, in statement order"
+    ),
+    "AT_DisableRowSecurity": (
+        "`row_security_edit` reads it, and the inventory sets the table's "
+        "`row_security` / `force_row_security`, in statement order"
+    ),
+    "AT_ForceRowSecurity": (
+        "`row_security_edit` reads it, and the inventory sets the table's "
+        "`row_security` / `force_row_security`, in statement order"
+    ),
+    "AT_NoForceRowSecurity": (
+        "`row_security_edit` reads it, and the inventory sets the table's "
+        "`row_security` / `force_row_security`, in statement order"
+    ),
 }
 
 #: Every other member, grouped by the reason an expected schema does not model
@@ -930,16 +946,6 @@ _NOT_A_FACT_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "AT_EnableAlwaysRule",
             "AT_EnableReplicaRule",
             "AT_DisableRule",
-        ),
-    ),
-    (
-        "row-level security is an access-control fact, in the same family as grants and "
-        "ownership, and is compared — where it is compared — from the live catalogue",
-        (
-            "AT_EnableRowSecurity",
-            "AT_DisableRowSecurity",
-            "AT_ForceRowSecurity",
-            "AT_NoForceRowSecurity",
         ),
     ),
     (
@@ -2064,6 +2070,27 @@ def dropped_constraint(cmd: Any) -> str | None:
         return None
     name = getattr(cmd, "name", None)
     return str(name) if name else None
+
+
+#: Each ``ALTER TABLE`` row-security subcommand: the table field it sets, and to what.
+_ROW_SECURITY_EDITS: dict[int, tuple[str, bool]] = {
+    _pg_member("AlterTableType", name): edit
+    for name, edit in (
+        ("AT_EnableRowSecurity", ("row_security", True)),
+        ("AT_DisableRowSecurity", ("row_security", False)),
+        ("AT_ForceRowSecurity", ("force_row_security", True)),
+        ("AT_NoForceRowSecurity", ("force_row_security", False)),
+    )
+}
+
+
+def row_security_edit(cmd: Any) -> tuple[str, bool] | None:
+    """What an ``ALTER TABLE … ENABLE | DISABLE | [NO] FORCE ROW LEVEL SECURITY`` sets.
+
+    The :class:`~confiture.core.schema_model.Table` field (``row_security`` or
+    ``force_row_security``) and its new value, else ``None``.
+    """
+    return _ROW_SECURITY_EDITS.get(enum_int(getattr(cmd, "subtype", None)))
 
 
 _AT_CHANGE_OWNER = _pg_member("AlterTableType", "AT_ChangeOwner")

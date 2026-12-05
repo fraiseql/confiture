@@ -123,6 +123,16 @@ EXAMPLES: dict[type, tuple[Callable[[], object], platform.ObjectRef]] = {
         lambda: platform.ExclusionConstraintDropped(RelationName("app", "item"), FK),
         ITEM,
     ),
+    platform.RowSecurityChanged: (
+        lambda: platform.RowSecurityChanged(
+            RelationName("app", "item"),
+            enabled=True,
+            forced=False,
+            was_enabled=False,
+            was_forced=False,
+        ),
+        ITEM,
+    ),
     platform.EnumTypeAdded: (lambda: platform.EnumTypeAdded(ENUM), MOOD),
     platform.EnumTypeDropped: (lambda: platform.EnumTypeDropped(ENUM), MOOD),
     platform.EnumValuesChanged: (

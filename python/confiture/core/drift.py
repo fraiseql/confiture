@@ -63,6 +63,7 @@ from confiture.core.schema_change import (
     ObjectReplaced,
     PrimaryKeyAdded,
     PrimaryKeyDropped,
+    RowSecurityChanged,
     SchemaChange,
     SequenceAdded,
     SequenceDropped,
@@ -71,6 +72,7 @@ from confiture.core.schema_change import (
     TableRenamed,
     UniqueConstraintAdded,
     UniqueConstraintDropped,
+    row_security_spelled,
 )
 from confiture.core.schema_model import (
     DEFINED_OTHER_KINDS,
@@ -120,6 +122,7 @@ class DriftType(Enum):
     MISSING_CONSTRAINT = "missing_constraint"
     EXTRA_CONSTRAINT = "extra_constraint"
     CONSTRAINT_MISMATCH = "constraint_mismatch"
+    ROW_SECURITY_MISMATCH = "row_security_mismatch"
     MISSING_VIEW = "missing_view"
     EXTRA_VIEW = "extra_view"
     MISSING_MATVIEW = "missing_matview"
@@ -642,6 +645,8 @@ DRIFT_OF: dict[type[SchemaChange], tuple[DriftType | None, Severity] | str] = {
         ),
         (DriftType.EXTRA_CONSTRAINT, DriftSeverity.INFO),
     ),
+    # Switched off, a table's policies are inert: every row is readable.
+    RowSecurityChanged: (DriftType.ROW_SECURITY_MISMATCH, DriftSeverity.CRITICAL),
     EnumTypeAdded: "drift reports no enum type",
     EnumTypeDropped: "drift reports no enum type",
     EnumValuesChanged: "drift reports no enum type",
@@ -695,6 +700,7 @@ _ON_TABLE = (
     IndexDropped,
     *_CONSTRAINT_ADDED,
     *_CONSTRAINT_DROPPED,
+    RowSecurityChanged,
 )
 
 
@@ -806,6 +812,30 @@ class _Findings:
         self._columns(expected, actual, changes, report)
         self._indexes(expected, actual, changes, report)
         self._constraints(expected, actual, changes, report)
+        self._row_security(expected, changes, report)
+
+    @staticmethod
+    def _row_security(expected: Table, changes: list[SchemaChange], report: DriftReport) -> None:
+        """The table's ``ENABLE`` / ``FORCE ROW LEVEL SECURITY``, where the database differs."""
+        table = _named(expected)
+        for change in changes:
+            if not isinstance(change, RowSecurityChanged):
+                continue
+            wanted = row_security_spelled(change.enabled, change.forced)
+            held = row_security_spelled(change.was_enabled, change.was_forced)
+            report.drift_items.append(
+                DriftItem(
+                    drift_type=DriftType.ROW_SECURITY_MISMATCH,
+                    severity=DriftSeverity.CRITICAL,
+                    object_name=table,
+                    subject=_subject(expected),
+                    expected=wanted,
+                    actual=held,
+                    message=(
+                        f"Row-level security on '{table}' differs: expected {wanted}, got {held}"
+                    ),
+                )
+            )
 
     def _columns(
         self, expected: Table, actual: Table, changes: list[SchemaChange], report: DriftReport

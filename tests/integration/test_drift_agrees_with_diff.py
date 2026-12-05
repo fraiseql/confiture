@@ -51,6 +51,7 @@ from confiture.core.schema_change import (
     ObjectReplaced,
     PrimaryKeyAdded,
     PrimaryKeyDropped,
+    RowSecurityChanged,
     SchemaChange,
     TableAdded,
     TableDropped,
@@ -78,6 +79,7 @@ _DRIFT_FAMILY: dict[DriftType, str] = {
     DriftType.MISSING_CONSTRAINT: "constraint",
     DriftType.EXTRA_CONSTRAINT: "constraint",
     DriftType.CONSTRAINT_MISMATCH: "constraint",
+    DriftType.ROW_SECURITY_MISMATCH: "row_security",
     DriftType.MISSING_VIEW: "object",
     DriftType.EXTRA_VIEW: "object",
     DriftType.MISSING_MATVIEW: "object",
@@ -123,7 +125,7 @@ def _drift_key(item: DriftItem) -> Key:
         if item.drift_type in {DriftType.MISSING_TRIGGER, DriftType.EXTRA_TRIGGER}:
             return (family, subject.schema, None, f"{subject.relation}.{subject.name}")
         return (family, subject.schema, None, subject.relation)
-    if family in {"table", "order"}:
+    if family in {"table", "order", "row_security"}:
         return (family, subject.schema, subject.relation, None)
     return (family, subject.schema, subject.relation, subject.name or None)
 
@@ -136,6 +138,8 @@ def _change_key(change: SchemaChange) -> Key | None:
         return ("order", *change.table.identity, None)
     if isinstance(change, TableAdded | TableDropped):
         return ("table", *change.table.relation.identity, None)
+    if isinstance(change, RowSecurityChanged):
+        return ("row_security", *change.table.identity, None)
     if isinstance(change, _COLUMN_CHANGES):
         column = change.column if isinstance(change, ColumnAdded | ColumnDropped) else None
         name = column.folded if column is not None else _column_name(change)

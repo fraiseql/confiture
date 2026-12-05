@@ -134,6 +134,7 @@
             "wrong_owner",
             "column_order_mismatch",
             "constraint_mismatch",
+            "row_security_mismatch",
             "missing_object",
             "extra_object"
           ]

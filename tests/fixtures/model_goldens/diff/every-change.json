@@ -20,6 +20,11 @@
         "irreversible_reason": null
       },
       {
+        "type": "CHANGE_ROW_SECURITY",
+        "details": "CHANGE ROW LEVEL SECURITY parent FROM ENABLE, NO FORCE TO DISABLE, NO FORCE",
+        "irreversible_reason": null
+      },
+      {
         "type": "RENAME_COLUMN",
         "details": "RENAME COLUMN people.full_name TO display_name",
         "irreversible_reason": null
@@ -165,7 +170,7 @@
         "irreversible_reason": null
       }
     ],
-    "change_count": 32,
+    "change_count": 33,
     "migration_generated": true,
     "migration_file": "<version>_golden.up.sql",
     "error": null,

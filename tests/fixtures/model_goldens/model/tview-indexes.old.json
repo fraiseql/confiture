@@ -111,8 +111,10 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [],
       "name": "tb_author",
+      "row_security": false,
       "schema": null
     },
     {
@@ -268,8 +270,10 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [],
       "name": "tb_post",
+      "row_security": false,
       "schema": null
     }
   ],

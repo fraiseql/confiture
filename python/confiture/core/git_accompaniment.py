@@ -45,6 +45,7 @@ from confiture.core.schema_change import (
     ObjectReplaced,
     PrimaryKeyAdded,
     PrimaryKeyDropped,
+    RowSecurityChanged,
     SchemaChange,
     SequenceAdded,
     SequenceDropped,
@@ -104,6 +105,7 @@ def is_body_change(change: SchemaChange) -> bool:
             | PrimaryKeyDropped()
             | ExclusionConstraintAdded()
             | ExclusionConstraintDropped()
+            | RowSecurityChanged()
         ):
             return False
         case (

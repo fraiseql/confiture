@@ -108,8 +108,10 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [],
       "name": "audit",
+      "row_security": false,
       "schema": null
     },
     {
@@ -150,8 +152,10 @@
         }
       ],
       "constraints": [],
+      "force_row_security": false,
       "indexes": [],
       "name": "ordered",
+      "row_security": false,
       "schema": null
     },
     {
@@ -196,8 +200,10 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [],
       "name": "parent",
+      "row_security": false,
       "schema": null
     },
     {
@@ -259,8 +265,10 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [],
       "name": "people",
+      "row_security": false,
       "schema": null
     },
     {
@@ -323,8 +331,10 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [],
       "name": "rekeyed",
+      "row_security": false,
       "schema": null
     },
     {
@@ -591,6 +601,7 @@
           "where": "qty > 0"
         }
       ],
+      "force_row_security": false,
       "indexes": [
         {
           "backs_constraint": false,
@@ -616,6 +627,7 @@
         }
       ],
       "name": "things",
+      "row_security": false,
       "schema": null
     },
     {
@@ -660,8 +672,10 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [],
       "name": "tb_orders_history",
+      "row_security": false,
       "schema": "ren"
     }
   ],

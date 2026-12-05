@@ -90,6 +90,14 @@
         }
       },
       {
+        "type": "CHANGE_ROW_SECURITY",
+        "table": "parent",
+        "column": null,
+        "old_value": "ENABLE, NO FORCE",
+        "new_value": "DISABLE, NO FORCE",
+        "details": null
+      },
+      {
         "type": "RENAME_COLUMN",
         "table": "people",
         "column": null,

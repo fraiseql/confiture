@@ -25,6 +25,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   pre-commit hook, the CI workflows and the local Dagger pipeline. ty's
   `invalid-return-type` suppression uses its new name, `invalid-explicit-return`.
 
+### Fixed
+
+- ⚠️ **Drift and `migrate diff` compare a table's row-level security.** `ENABLE` /
+  `FORCE ROW LEVEL SECURITY` were read by neither side, so a database whose table had
+  row-level security switched off (every policy on it inert) reported "No schema drift
+  detected" and exited 0, and `migrate diff` wrote nothing to switch it back. `Table`
+  gains `row_security` and `force_row_security`, read live from `relrowsecurity` /
+  `relforcerowsecurity` and from the tree's `ALTER TABLE … ENABLE | DISABLE | [NO] FORCE
+  ROW LEVEL SECURITY`, in statement order. Two sides that differ in either are a
+  `RowSecurityChanged` (`CHANGE_ROW_SECURITY`), written as the `ALTER TABLE` that moves
+  the switch and undone by the one that moves it back; a table created with row-level
+  security is created with it. Drift reports it as the new `row_security_mismatch`,
+  **critical**, so `confiture drift` now exits 1 where it exited 0. The model goldens,
+  `schema-model.schema.json` and the drift type enum in `_common.schema.json` carry the
+  new fields and type.
+
 ## [1.49.0] - 2026-11-13
 
 ### Changed

@@ -150,8 +150,10 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [],
       "name": "posts",
+      "row_security": false,
       "schema": null
     },
     {
@@ -287,8 +289,10 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [],
       "name": "users",
+      "row_security": false,
       "schema": null
     }
   ],

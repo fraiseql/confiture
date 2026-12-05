@@ -623,6 +623,12 @@ def _constraint(
     return read
 
 
+#: Each table's ``ENABLE`` / ``FORCE ROW LEVEL SECURITY``.
+_ROW_SECURITY = """
+SELECT c.oid, c.relrowsecurity, c.relforcerowsecurity FROM pg_class c WHERE c.oid = ANY(%s)
+"""
+
+
 def _with_primary_keys(columns: list[Column], constraints: list[Constraint]) -> tuple[Column, ...]:
     covered = {name for c in constraints if c.kind == "primary_key" for name in c.columns}
     return tuple(replace(c, primary_key=True) if c.folded in covered else c for c in columns)
@@ -651,6 +657,10 @@ def _tables(
         indexes[relid].append((stmt, bool(backs), bool(valid)))
         if constrained:
             used[relid].add(stmt.idxname)
+    security = {
+        oid: (bool(enabled), bool(forced))
+        for oid, enabled, forced in conn.execute(_ROW_SECURITY, (oids,)).fetchall()
+    }
 
     tables: dict[ObjectRef, Table] = {}
     for oid, schema, name in relations:
@@ -672,6 +682,8 @@ def _tables(
             columns=_with_primary_keys(columns, constraints[oid]),
             constraints=tuple(constraints[oid]),
             indexes=tuple(index_models),
+            row_security=security[oid][0],
+            force_row_security=security[oid][1],
         )
     constrained = {
         ref_for("table", schema, name): frozenset(used[oid]) for oid, schema, name in relations

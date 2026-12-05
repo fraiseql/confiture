@@ -74,6 +74,7 @@ CHANGES = (
     "PrimaryKeyDropped",
     "ExclusionConstraintAdded",
     "ExclusionConstraintDropped",
+    "RowSecurityChanged",
     "EnumTypeAdded",
     "EnumTypeDropped",
     "EnumValuesChanged",
@@ -258,6 +259,8 @@ FIELDS: dict[str, tuple[tuple[str, str], ...]] = {
         ("columns", "tuple[Column, ...]"),
         ("constraints", "tuple[Constraint, ...]"),
         ("indexes", "tuple[Index, ...]"),
+        ("row_security", "bool"),
+        ("force_row_security", "bool"),
     ),
     "EnumType": (("name", "str"), ("schema", "str | None"), ("values", "tuple[str, ...]")),
     "Sequence": (
@@ -436,6 +439,13 @@ FIELDS: dict[str, tuple[tuple[str, str], ...]] = {
     "PrimaryKeyDropped": (("table", "RelationName"), ("constraint", "Constraint")),
     "ExclusionConstraintAdded": (("table", "RelationName"), ("constraint", "Constraint")),
     "ExclusionConstraintDropped": (("table", "RelationName"), ("constraint", "Constraint")),
+    "RowSecurityChanged": (
+        ("table", "RelationName"),
+        ("enabled", "bool"),
+        ("forced", "bool"),
+        ("was_enabled", "bool"),
+        ("was_forced", "bool"),
+    ),
     "EnumTypeAdded": (("enum", "EnumType"),),
     "EnumTypeDropped": (("enum", "EnumType"),),
     "EnumValuesChanged": (

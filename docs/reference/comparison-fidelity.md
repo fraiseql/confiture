@@ -110,6 +110,8 @@ extensions, each is created after what it requires and dropped before it.
 The drift kinds and severities are the same at every tier; the materialised tier reports
 more of them.
 
+- A table whose `ENABLE` or `FORCE ROW LEVEL SECURITY` differs is `row_security_mismatch`
+  (critical), at every tier.
 - A redefined domain, composite or range type, policy or rule is `object_definition_mismatch`
   (warning). At the structural tier, the text of an expression in it is not compared.
 - A changed CHECK is `constraint_mismatch` (critical) when PostgreSQL gave it one name on

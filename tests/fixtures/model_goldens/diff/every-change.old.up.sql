@@ -33,6 +33,7 @@ CREATE TABLE parent (
     id INTEGER NOT NULL,
     PRIMARY KEY (id)
 );
+ALTER TABLE parent ENABLE ROW LEVEL SECURITY;
 
 -- confiture:creates people
 -- confiture:tier additive

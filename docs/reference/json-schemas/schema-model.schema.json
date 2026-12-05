@@ -455,14 +455,16 @@
     },
     "Table": {
       "type": "object",
-      "description": "A table: its columns, its constraints and its indexes. `schema` is null where the author wrote none.",
+      "description": "A table: its columns, its constraints, its indexes and its row-level security. `schema` is null where the author wrote none. `row_security` is `ENABLE ROW LEVEL SECURITY` (`relrowsecurity`) and `force_row_security` `FORCE ROW LEVEL SECURITY` (`relforcerowsecurity`).",
       "additionalProperties": false,
       "required": [
         "name",
         "schema",
         "columns",
         "constraints",
-        "indexes"
+        "indexes",
+        "row_security",
+        "force_row_security"
       ],
       "properties": {
         "name": {
@@ -491,6 +493,12 @@
           "items": {
             "$ref": "#/$defs/Index"
           }
+        },
+        "row_security": {
+          "type": "boolean"
+        },
+        "force_row_security": {
+          "type": "boolean"
         }
       }
     },

@@ -71,6 +71,8 @@ ALTER TABLE rekeyed ADD CONSTRAINT rekeyed_pk PRIMARY KEY (a);
 -- confiture:tier reversible
 ALTER TABLE people RENAME COLUMN display_name TO full_name;
 
+ALTER TABLE parent ENABLE ROW LEVEL SECURITY;
+
 -- confiture:tier irreversible
 DROP TABLE audit;
 

@@ -380,6 +380,7 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [
         {
           "backs_constraint": false,
@@ -560,6 +561,7 @@
         }
       ],
       "name": "tb_comment",
+      "row_security": false,
       "schema": null
     },
     {
@@ -962,6 +964,7 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [
         {
           "backs_constraint": false,
@@ -1159,6 +1162,7 @@
         }
       ],
       "name": "tb_post",
+      "row_security": false,
       "schema": null
     },
     {
@@ -1469,6 +1473,7 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [
         {
           "backs_constraint": false,
@@ -1594,6 +1599,7 @@
         }
       ],
       "name": "tb_user",
+      "row_security": false,
       "schema": null
     },
     {
@@ -1706,6 +1712,7 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [
         {
           "backs_constraint": false,
@@ -1749,6 +1756,7 @@
         }
       ],
       "name": "tv_comment",
+      "row_security": false,
       "schema": null
     },
     {
@@ -1878,6 +1886,7 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [
         {
           "backs_constraint": false,
@@ -2027,6 +2036,7 @@
         }
       ],
       "name": "tv_post",
+      "row_security": false,
       "schema": null
     },
     {
@@ -2156,6 +2166,7 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [
         {
           "backs_constraint": false,
@@ -2263,6 +2274,7 @@
         }
       ],
       "name": "tv_user",
+      "row_security": false,
       "schema": null
     }
   ],
