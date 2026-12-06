@@ -34,6 +34,7 @@ from confiture.core.differ import (
     stated_side,
 )
 from confiture.core.ledger import bookkeeping_tables
+from confiture.core.policy_expressions import expressions_differ, policy_clauses
 from confiture.core.relation_exclusion import Exclusion
 from confiture.core.schema_analyzer import SchemaAnalyzer
 from confiture.core.schema_change import (
@@ -63,6 +64,7 @@ from confiture.core.schema_change import (
     ObjectReplaced,
     PrimaryKeyAdded,
     PrimaryKeyDropped,
+    RowSecurityChanged,
     SchemaChange,
     SequenceAdded,
     SequenceDropped,
@@ -71,7 +73,9 @@ from confiture.core.schema_change import (
     TableRenamed,
     UniqueConstraintAdded,
     UniqueConstraintDropped,
+    row_security_spelled,
 )
+from confiture.core.schema_identity import quote_identifier
 from confiture.core.schema_model import (
     DEFINED_OTHER_KINDS,
     OTHER_OBJECT_KINDS,
@@ -82,6 +86,7 @@ from confiture.core.schema_model import (
     Index,
     ObjectRef,
     OtherObject,
+    Routine,
     RoutineKind,
     SchemaModel,
     Signature,
@@ -120,6 +125,8 @@ class DriftType(Enum):
     MISSING_CONSTRAINT = "missing_constraint"
     EXTRA_CONSTRAINT = "extra_constraint"
     CONSTRAINT_MISMATCH = "constraint_mismatch"
+    ROW_SECURITY_MISMATCH = "row_security_mismatch"
+    ROUTINE_SECURITY_MISMATCH = "routine_security_mismatch"
     MISSING_VIEW = "missing_view"
     EXTRA_VIEW = "extra_view"
     MISSING_MATVIEW = "missing_matview"
@@ -642,6 +649,8 @@ DRIFT_OF: dict[type[SchemaChange], tuple[DriftType | None, Severity] | str] = {
         ),
         (DriftType.EXTRA_CONSTRAINT, DriftSeverity.INFO),
     ),
+    # Switched off, a table's policies are inert: every row is readable.
+    RowSecurityChanged: (DriftType.ROW_SECURITY_MISMATCH, DriftSeverity.CRITICAL),
     EnumTypeAdded: "drift reports no enum type",
     EnumTypeDropped: "drift reports no enum type",
     EnumValuesChanged: "drift reports no enum type",
@@ -663,7 +672,8 @@ UNRENDERED_REDEFINITIONS: dict[str, str] = {
     **dict.fromkeys(
         ("function", "procedure", "aggregate"),
         "a changed body is no drift kind; compare bodies with "
-        "`migrate validate --check-signatures --check-body`",
+        "`migrate validate --check-signatures --check-body`. Who the routine runs as is "
+        "(`routine_security_mismatch`)",
     ),
 }
 
@@ -695,6 +705,7 @@ _ON_TABLE = (
     IndexDropped,
     *_CONSTRAINT_ADDED,
     *_CONSTRAINT_DROPPED,
+    RowSecurityChanged,
 )
 
 
@@ -806,6 +817,30 @@ class _Findings:
         self._columns(expected, actual, changes, report)
         self._indexes(expected, actual, changes, report)
         self._constraints(expected, actual, changes, report)
+        self._row_security(expected, changes, report)
+
+    @staticmethod
+    def _row_security(expected: Table, changes: list[SchemaChange], report: DriftReport) -> None:
+        """The table's ``ENABLE`` / ``FORCE ROW LEVEL SECURITY``, where the database differs."""
+        table = _named(expected)
+        for change in changes:
+            if not isinstance(change, RowSecurityChanged):
+                continue
+            wanted = row_security_spelled(change.enabled, change.forced)
+            held = row_security_spelled(change.was_enabled, change.was_forced)
+            report.drift_items.append(
+                DriftItem(
+                    drift_type=DriftType.ROW_SECURITY_MISMATCH,
+                    severity=DriftSeverity.CRITICAL,
+                    object_name=table,
+                    subject=_subject(expected),
+                    expected=wanted,
+                    actual=held,
+                    message=(
+                        f"Row-level security on '{table}' differs: expected {wanted}, got {held}"
+                    ),
+                )
+            )
 
     def _columns(
         self, expected: Table, actual: Table, changes: list[SchemaChange], report: DriftReport
@@ -1011,7 +1046,9 @@ class _Findings:
         **extra** one is INFO, and only of a kind the tree declares at least one
         of, in a schema it declares one in: "this project does not manage views
         here" and "this project has lost all its views" are indistinguishable from
-        an empty expected set. Only the kinds both sides read are compared:
+        an empty expected set. A policy on a table the tree declares is the
+        exception: it is reported whatever the tree declares, and critical, as a
+        redefined policy is. Only the kinds both sides read are compared:
         silence from a section nobody asked the catalogue about is not absence.
 
         A matview whose indexes differ is not redefined: its index findings are
@@ -1040,6 +1077,7 @@ class _Findings:
         kinds = {obj.ref.kind for obj in declared}
         schemas = {obj.ref.schema for obj in declared}
         every = self.extra_objects == "all"
+        guarded = _declared_tables(self.expected)
         extra = [
             _object_for(live, c.ref, c.obj.signature)
             for c in changes
@@ -1047,6 +1085,7 @@ class _Findings:
             and (
                 (c.ref.kind in kinds and c.ref.schema in schemas)
                 or (every and c.ref.kind in OTHER_OBJECT_KINDS)
+                or _policy_on(c.ref, guarded)
             )
         ]
         for obj in sorted(missing, key=_order):
@@ -1065,12 +1104,7 @@ class _Findings:
             report.drift_items.append(
                 DriftItem(
                     drift_type=_OBJECT_DRIFT_TYPES[obj.ref.kind][1],
-                    # Asked for every stray object, for a gate to escalate: a warning.
-                    severity=(
-                        DriftSeverity.WARNING
-                        if every and obj.ref.kind in OTHER_OBJECT_KINDS
-                        else DriftSeverity.INFO
-                    ),
+                    severity=_extra_severity(obj.ref, guarded, every=every),
                     object_name=obj.catalogued,
                     subject=obj.subject,
                     expected=None,
@@ -1105,6 +1139,49 @@ class _Findings:
             key=lambda ref: (ref.schema, ref.name),
         )
         report.drift_items.extend(self._redefined_view(ref) for ref in views)
+        report.drift_items.extend(
+            item
+            for c in sorted(
+                (c for c in changes if isinstance(c, ObjectReplaced)),
+                key=lambda c: _order_ref(c.ref),
+            )
+            if c.ref.kind in get_args(RoutineKind)
+            and (item := self._routine_security(c)) is not None
+        )
+
+    def _routine_security(self, change: ObjectReplaced) -> DriftItem | None:
+        """A routine the database runs as someone else, or with an unpinned ``search_path``.
+
+        ``SECURITY DEFINER`` runs a routine with its owner's privileges; one whose
+        ``search_path`` is not pinned resolves names a caller can plant. A changed
+        body is not drift, so only these two are read from the redefinition.
+        """
+        declared = _overload(self.expected, change.ref, change.new.signature)
+        live = _overload(self.actual, change.ref, change.old.signature)
+        if declared is None or live is None:
+            return None
+        wanted = _security(declared)
+        held = _security(live)
+        if wanted == held:
+            return None
+        subject = DriftSubject(
+            change.ref.schema,
+            None,
+            declared.name,
+            arguments=tuple(
+                name if schema is None else f"{schema}.{name}"
+                for schema, name in declared.signature_key
+            ),
+        )
+        return DriftItem(
+            drift_type=DriftType.ROUTINE_SECURITY_MISMATCH,
+            severity=DriftSeverity.CRITICAL,
+            object_name=declared.identity,
+            subject=subject,
+            expected=wanted,
+            actual=held,
+            message=f"Routine '{declared.identity}' runs {held} in database, expected {wanted}",
+        )
 
     def _redefined_view(self, ref: ObjectRef) -> DriftItem:
         """A view or matview whose query the database holds otherwise (#719).
@@ -1135,13 +1212,119 @@ class _Findings:
         obj = _other(ref, declared)
         return DriftItem(
             drift_type=REDEFINED_DRIFT_TYPES[ref.kind],
-            severity=DriftSeverity.WARNING,
+            # A policy is an access rule: any difference in one is critical.
+            severity=DriftSeverity.CRITICAL if ref.kind == "policy" else DriftSeverity.WARNING,
             object_name=obj.written,
             subject=obj.subject,
             expected=declared.definition,
             actual=live.definition,
             message=f"{_kind_label(ref.kind)} '{obj.written}' is defined differently in database",
         )
+
+
+def _order_ref(ref: ObjectRef) -> tuple[str, str, str, str]:
+    return (ref.kind, ref.schema, ref.name, str(ref.signature))
+
+
+def _overload(model: SchemaModel, ref: ObjectRef, signature: Signature | None) -> Routine | None:
+    """The overload of *ref*'s bucket in *model* whose arguments are *signature*."""
+    return next(
+        (r for r in model.routines.get(ref, ()) if signatures_match(signature, r.signature_key)),
+        None,
+    )
+
+
+def _security(routine: Routine) -> str:
+    """Who *routine* runs as, and whether its ``search_path`` is pinned, as a finding says it."""
+    runs_as = "SECURITY DEFINER" if routine.security_definer else "SECURITY INVOKER"
+    pinned = "search_path pinned" if routine.search_path_pinned else "search_path not pinned"
+    return f"{runs_as}, {pinned}"
+
+
+def _declared_tables(model: SchemaModel) -> frozenset[tuple[str, str]]:
+    """``(schema, name)`` of every table *model* declares, as a policy's identity names it."""
+    return frozenset((t.schema or DEFAULT_SCHEMA, t.name) for t in model.tables.values())
+
+
+def _policy_on(ref: ObjectRef, tables: frozenset[tuple[str, str]]) -> bool:
+    """Whether *ref* is a policy on one of *tables*: its name is ``table.policy``."""
+    return ref.kind == "policy" and (ref.schema, ref.name.partition(".")[0]) in tables
+
+
+def _extra_severity(
+    ref: ObjectRef, tables: frozenset[tuple[str, str]], *, every: bool
+) -> DriftSeverity:
+    """How a stray object is graded.
+
+    A policy on a table the tree declares is critical: a permissive one is OR-ed
+    into the table's own, so it can open every row the tree's policies guard.
+    Asked for every stray object, for a gate to escalate, any other is a warning;
+    otherwise information.
+    """
+    if _policy_on(ref, tables):
+        return DriftSeverity.CRITICAL
+    return DriftSeverity.WARNING if every and ref.kind in OTHER_OBJECT_KINDS else DriftSeverity.INFO
+
+
+def _policy_expression_findings(
+    conn: psycopg.Connection,
+    expected: SchemaModel,
+    actual: SchemaModel,
+    reported: Iterable[DriftItem],
+) -> list[DriftItem]:
+    """Each policy whose ``USING`` or ``WITH CHECK`` the database holds otherwise.
+
+    The structural comparison reads a policy's expressions for presence alone; this
+    asks the database's server whether the two say the same
+    (:func:`~confiture.core.policy_expressions.expressions_differ`). A policy already
+    reported redefined is not asked again. One the server cannot plan is critical
+    too, failing closed: the comparison it needed did not happen, and a policy not
+    shown to match may open every row. Its message says how to get the verdict.
+    """
+    done = {
+        (item.subject.schema, item.subject.name)
+        for item in reported
+        if item.subject is not None and item.subject.kind == "policy"
+    }
+    findings: list[DriftItem] = []
+    for ref in sorted(expected.other_objects, key=lambda r: (r.schema, r.name)):
+        declared, live = expected.other_objects[ref], actual.other_objects.get(ref)
+        if ref.kind != "policy" or live is None or (ref.schema, declared.name) in done:
+            continue
+        if declared.definition is None or live.definition is None:
+            continue
+        differs, why = expressions_differ(conn, declared.definition, live.definition)
+        if differs is False:
+            continue
+        obj = _other(ref, declared)
+        findings.append(
+            DriftItem(
+                drift_type=DriftType.OBJECT_DEFINITION_MISMATCH,
+                severity=DriftSeverity.CRITICAL,
+                object_name=obj.written,
+                subject=obj.subject,
+                expected=declared.definition,
+                actual=live.definition,
+                message=(
+                    f"Policy '{obj.written}' is defined differently in database ({why})"
+                    if differs
+                    else _unplanned_policy(obj.written, live.definition, why)
+                ),
+            )
+        )
+    return findings
+
+
+def _unplanned_policy(name: str, definition: str, why: str) -> str:
+    """Why policy *name* is critical though nothing was seen to differ, and what to do."""
+    schema, table, _ = policy_clauses(definition)
+    relation = ".".join(quote_identifier(part) for part in (schema or DEFAULT_SCHEMA, table))
+    return (
+        f"Policy '{name}' expressions could not be compared on this server ({why}), so "
+        "the policy is not shown to match the tree and is reported critical. Grant the "
+        f"drift role SELECT on the table (GRANT SELECT ON {relation} TO <role>), or "
+        "compare with a scratch server (drift.scratch_url / --scratch-url)"
+    )
 
 
 def _column_finding(
@@ -1380,9 +1563,15 @@ class SchemaDriftDetector:
         constants = server_constants(self.connection, self._kept(expected))
         creates = any(ref.kind == "extension" for ref in expected.other_objects)
         requires = live_catalog.extension_requirements(self.connection) if creates else {}
-        return self._compare(
+        report = self._compare(
             expected, actual, replace(_POLICY, constants=constants, requires=requires)
         )
+        report.drift_items.extend(
+            _policy_expression_findings(
+                self.connection, self._kept(expected), self._kept(actual), report.drift_items
+            )
+        )
+        return report
 
     def _compare(
         self, expected: SchemaModel, actual: SchemaModel, policy: ComparisonPolicy
@@ -1471,25 +1660,54 @@ class SchemaDriftDetector:
 
         source = load_desired_state(schema_file_path)
         read = _read_expected(lambda: read_segments(source.segments()))
+        report = self._against_read(read, source.read, default_schema)
+        report.expected_schema_source = f"file:{schema_file_path}"
+        return report
+
+    def compare_with_schema_sql(
+        self,
+        sql: str,
+        *,
+        schemas: Iterable[str] = (),
+        default_schema: str = DEFAULT_SCHEMA,
+    ) -> DriftReport:
+        """Compare the live database with the schema *sql* declares, as the file form does.
+
+        The live side reads the schemas the SQL declares or qualifies with, and
+        *schemas* besides: an object in a schema the SQL never names is then extra
+        rather than unseen.
+        """
+        read = _read_expected(lambda: read_text(sql))
+        report = self._against_read(read, lambda: sql, default_schema, schemas=schemas)
+        report.expected_schema_source = "sql"
+        return report
+
+    def _against_read(
+        self,
+        read: SchemaRead,
+        text: Callable[[], str],
+        default_schema: str,
+        *,
+        schemas: Iterable[str] = (),
+    ) -> DriftReport:
+        """The live database against the tree *read* is (*text*, its SQL, for a scratch build)."""
         expected = expected_schema(read, default_schema, exclude=self.exclude)
-        actual = self.get_live_schema(expected.schemas, objects=True)
+        read_in = expected.schemas | frozenset(schemas)
+        actual = self.get_live_schema(read_in, objects=True)
         # Before a scratch build, which would fail on the index rather than name it.
         refuse_undeclared_relations(
             stated_side(actual), replace(stated_side(expected.model), dangling=expected.dangling)
         )
         if self.scratch_url is None:
-            report = self.compare_schemas(expected.model, actual)
-        else:
-            built = materialised_side(
-                source.read(),
-                self.scratch_url,
-                read=read,
-                schemas=sorted(expected.schemas),
-                default_schema=default_schema,
-            )
-            report = self._compare(built.model, actual, _MATERIALISED)
-        report.expected_schema_source = f"file:{schema_file_path}"
-        return report
+            return self.compare_schemas(expected.model, actual)
+        built = materialised_side(
+            text(),
+            self.scratch_url,
+            read=read,
+            schemas=sorted(read_in),
+            default_schema=default_schema,
+        )
+        return self._compare(built.model, actual, _MATERIALISED)
 
     def _get_database_name(self) -> str:
         """Get current database name."""

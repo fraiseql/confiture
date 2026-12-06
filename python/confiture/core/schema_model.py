@@ -351,13 +351,22 @@ class Index:
 
 @dataclass(frozen=True)
 class Table:
-    """A table: its columns, its constraints and its indexes."""
+    """A table: its columns, its constraints, its indexes and its row-level security.
+
+    ``row_security`` is ``ENABLE ROW LEVEL SECURITY`` (``pg_class.relrowsecurity``)
+    and ``force_row_security`` is ``FORCE ROW LEVEL SECURITY``
+    (``relforcerowsecurity``), each as the last statement that set it left it. A
+    table's policies are inert while ``row_security`` is off, so both flags are part
+    of what the table is.
+    """
 
     name: str
     schema: str | None = None
     columns: tuple[Column, ...] = ()
     constraints: tuple[Constraint, ...] = ()
     indexes: tuple[Index, ...] = ()
+    row_security: bool = False
+    force_row_security: bool = False
 
     @property
     def qualified(self) -> str:

@@ -207,8 +207,10 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [],
       "name": "tb_custom_unit",
+      "row_security": false,
       "schema": "app"
     },
     {
@@ -395,6 +397,7 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [
         {
           "backs_constraint": false,
@@ -418,6 +421,7 @@
         }
       ],
       "name": "tb_order",
+      "row_security": false,
       "schema": "app"
     },
     {
@@ -626,8 +630,10 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [],
       "name": "tb_order_line",
+      "row_security": false,
       "schema": "app"
     },
     {
@@ -795,8 +801,10 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [],
       "name": "tb_provider",
+      "row_security": false,
       "schema": "app"
     },
     {
@@ -895,8 +903,10 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [],
       "name": "tb_company",
+      "row_security": false,
       "schema": "catalog"
     },
     {
@@ -995,8 +1005,10 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [],
       "name": "tb_product",
+      "row_security": false,
       "schema": "catalog"
     },
     {
@@ -1095,8 +1107,10 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [],
       "name": "tb_unit",
+      "row_security": false,
       "schema": "catalog"
     },
     {
@@ -1158,8 +1172,10 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [],
       "name": "tb_organization",
+      "row_security": false,
       "schema": "management"
     }
   ],

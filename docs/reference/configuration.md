@@ -763,7 +763,7 @@ Generated from `confiture.config.environment` and `confiture.config.project`; th
 |---|---|---|---|
 | `ignore_column_order` | bool | `false` | Never report ``column_order_mismatch`` (default: false). |
 | `column_order_severity` | `warning` \| `critical` | `warning` | Severity of a ``column_order_mismatch`` item: ``warning`` (default) or ``critical`` (fails the run). |
-| `extra_objects` | `declared` \| `all` | `declared` | ``declared`` (default): an ``extra_object`` (info) only of a kind the DDL declares, in a schema it declares. ``all``: one of any kind, a policy or rule nobody declared included, graded ``warning`` so a deploy gate can escalate it. The default schema is never reported unless the DDL creates it. |
+| `extra_objects` | `declared` \| `all` | `declared` | ``declared`` (default): an ``extra_object`` (info) only of a kind the DDL declares, in a schema it declares. ``all``: one of any kind, a policy or rule nobody declared included, graded ``warning`` so a deploy gate can escalate it. Either way a policy on a table the DDL declares is reported, ``critical``. The default schema is never reported unless the DDL creates it. |
 
 #### `DiffConfig`
 
@@ -783,6 +783,8 @@ Generated from `confiture.config.environment` and `confiture.config.project`; th
 | `local_port` | int | `0` | Local port to bind. 0 = pick a free port automatically (default: 0) |
 | `identity_file` | str \| NoneType | - | Path to SSH private key. If omitted, uses ssh-agent / default key. |
 | `timeout_s` | int | `10` | Seconds to wait for the tunnel to open (default: 10) |
+| `known_hosts_file` | str \| NoneType | - | The known_hosts file ssh checks the server's host key against. If omitted, ssh's own (``~/.ssh/known_hosts`` and the system file). |
+| `accept_new_host_keys` | bool | `false` | Trust a host key ssh has never seen and record it (``StrictHostKeyChecking=accept-new``). Default ``false``: the host must already be in the known_hosts file, and an unknown key refuses the tunnel. |
 
 #### `AclTableExpectation`
 
@@ -1015,6 +1017,8 @@ ssh_tunnel:
   local_port: 0
   identity_file: null
   timeout_s: 10
+  known_hosts_file: null
+  accept_new_host_keys: false
 acls:
   - schema: null
     apply_to: null

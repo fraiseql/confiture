@@ -48,6 +48,7 @@ from confiture.core.schema_change import (
     ObjectReplaced,
     PrimaryKeyAdded,
     PrimaryKeyDropped,
+    RowSecurityChanged,
     SchemaChange,
     SequenceAdded,
     SequenceDropped,
@@ -150,6 +151,7 @@ def _rank(change: SchemaChange) -> float:
             | PrimaryKeyDropped()
             | ExclusionConstraintAdded()
             | ExclusionConstraintDropped()
+            | RowSecurityChanged()
         ):
             return _ALTERED
         case _:

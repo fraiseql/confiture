@@ -410,6 +410,12 @@ class SshTunnelConfig(BaseModel):
         local_port: Local port to bind. 0 = pick a free port automatically (default: 0)
         identity_file: Path to SSH private key. If omitted, uses ssh-agent / default key.
         timeout_s: Seconds to wait for the tunnel to open (default: 10)
+        known_hosts_file: The known_hosts file ssh checks the server's host key against. If omitted, ssh's own (``~/.ssh/known_hosts`` and the system file).
+        accept_new_host_keys: Trust a host key ssh has never seen and record it (``StrictHostKeyChecking=accept-new``). Default ``false``: the host must already be in the known_hosts file, and an unknown key refuses the tunnel.
+
+    The server's host key is checked strictly (``StrictHostKeyChecking=yes``): add it to
+    the known_hosts file before the first connection (``ssh-keyscan`` the host and check
+    the fingerprint out of band), or opt in to ``accept_new_host_keys``.
 
     Example config (TCP remote port)::
 
@@ -460,6 +466,18 @@ class SshTunnelConfig(BaseModel):
     local_port: int = 0
     identity_file: str | None = None
     timeout_s: int = 10
+    known_hosts_file: str | None = None
+    accept_new_host_keys: bool = False
+
+    @field_validator("known_hosts_file")
+    @classmethod
+    def validate_known_hosts_file(cls, v: str | None) -> str | None:
+        """Reject a path ssh could not read back as one option value."""
+        if v is not None and (not v.strip() or any(c in v for c in '"\n\r')):
+            raise ValueError(
+                f"Invalid known_hosts_file: {v!r}. A path without double quotes or newlines."
+            )
+        return v
 
 
 class DirectoryConfig(BaseModel):
@@ -899,7 +917,7 @@ class DriftConfig(BaseModel):
     Attributes:
         ignore_column_order: Never report ``column_order_mismatch`` (default: false).
         column_order_severity: Severity of a ``column_order_mismatch`` item: ``warning`` (default) or ``critical`` (fails the run).
-        extra_objects: ``declared`` (default): an ``extra_object`` (info) only of a kind the DDL declares, in a schema it declares. ``all``: one of any kind, a policy or rule nobody declared included, graded ``warning`` so a deploy gate can escalate it. The default schema is never reported unless the DDL creates it.
+        extra_objects: ``declared`` (default): an ``extra_object`` (info) only of a kind the DDL declares, in a schema it declares. ``all``: one of any kind, a policy or rule nobody declared included, graded ``warning`` so a deploy gate can escalate it. Either way a policy on a table the DDL declares is reported, ``critical``. The default schema is never reported unless the DDL creates it.
     """
 
     ignore_column_order: bool = False

@@ -45,6 +45,7 @@ from confiture.core.schema_change import (
     ObjectReplaced,
     PrimaryKeyAdded,
     PrimaryKeyDropped,
+    RowSecurityChanged,
     SchemaChange,
     SequenceAdded,
     SequenceDropped,
@@ -171,6 +172,7 @@ def data_loss_reason(change: SchemaChange) -> str | None:
             | PrimaryKeyDropped()
             | ExclusionConstraintAdded()
             | ExclusionConstraintDropped()
+            | RowSecurityChanged()
         ):
             return None
         case EnumTypeAdded() | EnumTypeDropped() | EnumValuesChanged() | SequenceAdded():

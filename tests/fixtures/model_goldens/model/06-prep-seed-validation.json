@@ -155,6 +155,7 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [
         {
           "backs_constraint": false,
@@ -198,6 +199,7 @@
         }
       ],
       "name": "tb_manufacturer",
+      "row_security": false,
       "schema": "catalog"
     },
     {
@@ -276,6 +278,7 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [
         {
           "backs_constraint": false,
@@ -299,6 +302,7 @@
         }
       ],
       "name": "tb_manufacturer",
+      "row_security": false,
       "schema": "prep_seed"
     }
   ],

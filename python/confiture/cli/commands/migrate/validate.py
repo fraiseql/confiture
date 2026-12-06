@@ -185,9 +185,11 @@ CheckLiveDriftOpt = Annotated[
         "each difference by kind: missing_table / extra_table, missing_column / "
         "extra_column, type_mismatch, nullable_mismatch, default_mismatch, "
         "column_order_mismatch, missing_index / extra_index, missing_constraint / "
-        "extra_constraint, constraint_mismatch, missing_view / extra_view, missing_matview / "
+        "extra_constraint, constraint_mismatch, row_security_mismatch (ENABLE / FORCE ROW "
+        "LEVEL SECURITY), missing_view / extra_view, missing_matview / "
         "extra_matview, missing_trigger / extra_trigger, missing_routine / "
-        "extra_routine, missing_tview / extra_tview / tview_option_mismatch (pg_tviews), "
+        "extra_routine, routine_security_mismatch (SECURITY DEFINER or an unpinned "
+        "search_path), missing_tview / extra_tview / tview_option_mismatch (pg_tviews), "
         "missing_object / extra_object (an extension, schema, domain, policy, … — "
         "subject.kind says which), object_definition_mismatch (a domain, type, policy "
         "or rule defined otherwise), view_definition_mismatch (a view's or matview's "
@@ -210,7 +212,8 @@ ExtraObjectsOpt = Annotated[
         "--extra-objects",
         help="With --check-live-drift: 'all' reports every stray schema, extension, policy, … "
         "as a warning extra_object; 'declared' (default) only those of a kind the DDL "
-        "declares, as info. Also drift.extra_objects in the config",
+        "declares, as info. A policy on a table the DDL declares is always reported, as "
+        "critical. Also drift.extra_objects in the config",
     ),
 ]
 ExcludeOpt = Annotated[

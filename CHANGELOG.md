@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.50.0] - 2026-12-06
+
+Security release (GHSA-x4q3-282j-v3m6, GHSA-g3f9-chmq-3m7h). The changes marked ⚠️
+make a command fail or refuse where it used to pass: read them before upgrading.
+
 ### Changed
 
 - Refreshed the dependency lock (#840). Notable updates: pglast 8.9, fastapi
@@ -24,6 +29,66 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ruff 0.17.5 (#841) and ty 0.0.108 are pinned together in the lock, the
   pre-commit hook, the CI workflows and the local Dagger pipeline. ty's
   `invalid-return-type` suppression uses its new name, `invalid-explicit-return`.
+
+### Fixed
+
+- ⚠️ **Drift and `migrate diff` compare a table's row-level security.** `ENABLE` /
+  `FORCE ROW LEVEL SECURITY` were read by neither side, so a database whose table had
+  row-level security switched off (every policy on it inert) reported "No schema drift
+  detected" and exited 0, and `migrate diff` wrote nothing to switch it back. `Table`
+  gains `row_security` and `force_row_security`, read live from `relrowsecurity` /
+  `relforcerowsecurity` and from the tree's `ALTER TABLE … ENABLE | DISABLE | [NO] FORCE
+  ROW LEVEL SECURITY`, in statement order. Two sides that differ in either are a
+  `RowSecurityChanged` (`CHANGE_ROW_SECURITY`), written as the `ALTER TABLE` that moves
+  the switch and undone by the one that moves it back; a table created with row-level
+  security is created with it. Drift reports it as the new `row_security_mismatch`,
+  **critical**, so `confiture drift` now exits 1 where it exited 0. The model goldens,
+  `schema-model.schema.json` and the drift type enum in `_common.schema.json` carry the
+  new fields and type.
+- ⚠️ **Drift fails on any difference in a policy.** A policy the database defines
+  otherwise (command, roles, permissive or restrictive, `USING`, `WITH CHECK`) was an
+  `object_definition_mismatch` **warning**, and a policy the database holds that the tree
+  does not was an `extra_object` **info**, or nothing when the tree declared no policy:
+  both exited 0, though a permissive `USING (true)` OR-ed onto a table's own policies
+  opens every row. A redefined policy is now critical, and so is a stray policy on a
+  table the tree declares, whatever `drift.extra_objects` says. Without a scratch server
+  a policy's `USING` and `WITH CHECK` were compared for presence alone, so `USING (true)`
+  in place of a tenant check was no drift at all; they are now planned by the database's
+  own server (`EXPLAIN (VERBOSE, COSTS OFF)`, read-only, nothing executed) and compared,
+  and a policy that server cannot plan (the role has no `SELECT` on its table) is
+  **critical** too, failing closed: its message says to grant the drift role `SELECT`
+  on the table or to compare with a scratch server (`drift.scratch_url` /
+  `--scratch-url`). A read-only drift role without `SELECT` on a table with policies
+  now exits non-zero until one of the two is done.
+- ⚠️ **`migrate squash --from-build` proves the tree on a database built from it.** The
+  check that the tree is the schema the migrations build compared the tree's text with
+  the replayed database, without its policies and, until the entry above, without
+  row-level security: a tree missing `ENABLE` / `FORCE ROW LEVEL SECURITY`, or holding a
+  weaker policy, became the baseline of every later database. The tree is now built on
+  a second scratch database on the same server and the two databases are compared at
+  drift's materialised tier, every section read; any difference refuses (`VALID_006`).
+  `SchemaDriftDetector.compare_with_schema_sql` is the file comparison over SQL text.
+- ⚠️ **`confiture mcp` reads tool paths only under the directory it was started in.**
+  `config_path` and `schema_file` were opened wherever the client pointed them. A path
+  that resolves outside the server's working directory (absolute, `..`, or a symlink)
+  is now refused with JSON-RPC `-32602` before anything opens it; start the server from
+  the project root. A failed tool call answers with fixed text instead of the
+  exception's message, which could carry paths or the database server's text; the
+  detail is logged by `confiture.core.mcp_server` on the server's side.
+  `MCPServer(project_root=…)` sets the root for an embedding caller.
+- ⚠️ **`ssh_tunnel` checks the server's host key strictly.** The tunnel ran ssh with
+  `StrictHostKeyChecking=accept-new`, trusting whatever key the first connection
+  presented. It now runs with `StrictHostKeyChecking=yes`: a host not already in the
+  known_hosts file refuses the tunnel. Record its key first (`ssh-keyscan`, fingerprint
+  checked out of band), or set `ssh_tunnel.accept_new_host_keys: true` for the old
+  behaviour. `ssh_tunnel.known_hosts_file` names the file ssh checks against.
+- ⚠️ **Drift reports a routine that runs as someone else.** `ALTER FUNCTION … SECURITY
+  DEFINER` on the database, or a `SET search_path` dropped from one, was no drift: a
+  routine's redefinition was not reported at all, its body being no drift kind. Where the
+  tree and the database differ in `SECURITY DEFINER` / `INVOKER` or in whether the
+  `search_path` is pinned, drift now reports the new `routine_security_mismatch`,
+  **critical**; a changed body alone is still no finding. The drift type enum in
+  `_common.schema.json` carries it.
 
 ## [1.49.0] - 2026-11-13
 

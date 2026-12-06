@@ -74,6 +74,7 @@ __all__ = [
     "ObjectDropped",
     "ObjectReplaced",
     "RebuildChange",
+    "RowSecurityChanged",
     "SchemaChange",
     "SchemaDiff",
     "SequenceAdded",
@@ -749,6 +750,37 @@ class ExclusionConstraintDropped(_OnTable):
         return {"table": self.table.qualified, "details": _exclusion_wire(self.constraint)}
 
 
+def row_security_spelled(enabled: bool, forced: bool) -> str:
+    """A table's row-level security as ``ALTER TABLE`` spells its two switches."""
+    return f"{'ENABLE' if enabled else 'DISABLE'}, {'FORCE' if forced else 'NO FORCE'}"
+
+
+@dataclass(frozen=True)
+class RowSecurityChanged(_OnTable):
+    """A table whose ``ENABLE`` or ``FORCE ROW LEVEL SECURITY`` differs.
+
+    ``enabled`` and ``forced`` are the new tree's, ``was_enabled`` and
+    ``was_forced`` the old one's. A table's policies are inert while row-level
+    security is off, so one switched off is open to every role its grants admit.
+    """
+
+    WIRE: ClassVar[str] = "CHANGE_ROW_SECURITY"
+    TEMPLATE: ClassVar[str] = "CHANGE ROW LEVEL SECURITY {table} FROM {old} TO {new}"
+
+    table: RelationName
+    enabled: bool
+    forced: bool
+    was_enabled: bool
+    was_forced: bool
+
+    def _wire_fields(self) -> dict[str, Any]:
+        return {
+            "table": self.table.qualified,
+            "old_value": row_security_spelled(self.was_enabled, self.was_forced),
+            "new_value": row_security_spelled(self.enabled, self.forced),
+        }
+
+
 @dataclass(frozen=True)
 class EnumTypeAdded(_OfEnum):
     """An enum type only the new tree declares."""
@@ -1045,6 +1077,7 @@ SchemaChange = (
     | PrimaryKeyDropped
     | ExclusionConstraintAdded
     | ExclusionConstraintDropped
+    | RowSecurityChanged
     | EnumTypeAdded
     | EnumTypeDropped
     | EnumValuesChanged
@@ -1084,6 +1117,7 @@ TableObjectChange = (
     | PrimaryKeyDropped
     | ExclusionConstraintAdded
     | ExclusionConstraintDropped
+    | RowSecurityChanged
 )
 EnumOrSequenceChange = (
     EnumTypeAdded | EnumTypeDropped | EnumValuesChanged | SequenceAdded | SequenceDropped

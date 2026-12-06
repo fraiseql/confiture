@@ -195,3 +195,50 @@ def test_ssh_tunnel_kills_when_terminate_hangs(mock_popen: MagicMock, mock_wait:
         pass
 
     proc.kill.assert_called_once()
+
+
+# ---------------------------------------------------------------------------
+# host key checking
+# ---------------------------------------------------------------------------
+
+
+def _option(cmd: list[str], name: str) -> list[str]:
+    return [
+        cmd[i + 1]
+        for i, arg in enumerate(cmd[:-1])
+        if arg == "-o" and cmd[i + 1].startswith(f"{name}=")
+    ]
+
+
+def test_an_unknown_host_key_is_refused_by_default() -> None:
+    """ssh must not trust a host key it has never seen: the first connection could be anyone."""
+    cmd = _build_ssh_cmd(SshTunnelConfig(host="db.example.com"), local_port=1234)
+    assert _option(cmd, "StrictHostKeyChecking") == ["StrictHostKeyChecking=yes"]
+    assert _option(cmd, "UserKnownHostsFile") == []
+
+
+def test_accepting_a_new_host_key_is_an_explicit_opt_in() -> None:
+    cfg = SshTunnelConfig(host="db.example.com", accept_new_host_keys=True)
+    cmd = _build_ssh_cmd(cfg, local_port=1234)
+    assert _option(cmd, "StrictHostKeyChecking") == ["StrictHostKeyChecking=accept-new"]
+
+
+def test_the_known_hosts_file_is_configurable() -> None:
+    cfg = SshTunnelConfig(host="db.example.com", known_hosts_file="~/deploy/known_hosts")
+    cmd = _build_ssh_cmd(cfg, local_port=1234)
+    (option,) = _option(cmd, "UserKnownHostsFile")
+    assert option.endswith('/deploy/known_hosts"')
+    assert "~" not in option
+    assert _option(cmd, "StrictHostKeyChecking") == ["StrictHostKeyChecking=yes"]
+
+
+def test_a_known_hosts_path_with_a_space_stays_one_path() -> None:
+    cfg = SshTunnelConfig(host="db.example.com", known_hosts_file="/srv/my keys/known_hosts")
+    (option,) = _option(_build_ssh_cmd(cfg, local_port=1234), "UserKnownHostsFile")
+    assert option == 'UserKnownHostsFile="/srv/my keys/known_hosts"'
+
+
+@pytest.mark.parametrize("path", ['/srv/a"b', "/srv/a\nb", "  "])
+def test_a_known_hosts_path_ssh_cannot_read_back_is_refused(path: str) -> None:
+    with pytest.raises(ValueError, match="known_hosts_file"):
+        SshTunnelConfig(host="db.example.com", known_hosts_file=path)

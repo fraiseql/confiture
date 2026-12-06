@@ -91,8 +91,10 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [],
       "name": "tb_order",
+      "row_security": false,
       "schema": null
     }
   ],

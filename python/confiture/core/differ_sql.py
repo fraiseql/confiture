@@ -67,6 +67,7 @@ from confiture.core.schema_change import (
     PrimaryKeyAdded,
     PrimaryKeyDropped,
     RebuildChange,
+    RowSecurityChanged,
     SchemaChange,
     SequenceAdded,
     SequenceDropped,
@@ -297,7 +298,12 @@ def _create_table(table: Table, *, plain: bool) -> str:
     joined = ",\n    ".join(elements)
     body = f"(\n    {joined}\n)" if elements else "()"
     create = "CREATE TABLE" if plain else "CREATE TABLE IF NOT EXISTS"
-    return f"{warnings}{create} {relation(table.relation)} {body};\n{_table_indexes(table)}"
+    security = _row_security(
+        table.relation, (False, False), (table.row_security, table.force_row_security)
+    )
+    return (
+        f"{warnings}{create} {relation(table.relation)} {body};\n{_table_indexes(table)}{security}"
+    )
 
 
 def _table_up(change: TableChange, *, plain: bool) -> str | None:
@@ -697,6 +703,19 @@ def _drop_constraint(
     return f"ALTER TABLE {relation(change.table)} DROP CONSTRAINT IF EXISTS {quote_identifier(change.constraint.name)};\n"
 
 
+def _row_security(table: RelationName, before: tuple[bool, bool], after: tuple[bool, bool]) -> str:
+    """The ``ALTER TABLE`` that takes a table's row-level security from *before* to *after*.
+
+    Each is ``(enabled, forced)``; only the switch that moves is written.
+    """
+    statements = []
+    if before[0] != after[0]:
+        statements.append(f"{'ENABLE' if after[0] else 'DISABLE'} ROW LEVEL SECURITY")
+    if before[1] != after[1]:
+        statements.append(f"{'FORCE' if after[1] else 'NO FORCE'} ROW LEVEL SECURITY")
+    return "".join(f"ALTER TABLE {relation(table)} {s};\n" for s in statements)
+
+
 def _table_object_up(change: TableObjectChange) -> str:
     match change:
         case IndexAdded():
@@ -719,6 +738,8 @@ def _table_object_up(change: TableObjectChange) -> str:
             | ExclusionConstraintDropped()
         ):
             return _drop_constraint(change)
+        case RowSecurityChanged(table, enabled, forced, was_enabled, was_forced):
+            return _row_security(table, (was_enabled, was_forced), (enabled, forced))
         case _:
             assert_never(change)
 
@@ -751,6 +772,8 @@ def _table_object_down(change: TableObjectChange) -> str | None:
             | ExclusionConstraintAdded()
         ):
             return _drop_constraint(change) if change.constraint.name else None
+        case RowSecurityChanged(table, enabled, forced, was_enabled, was_forced):
+            return _row_security(table, (enabled, forced), (was_enabled, was_forced))
         case _:
             assert_never(change)
 
@@ -841,6 +864,7 @@ class DifferSQLGenerator:
                 | PrimaryKeyDropped()
                 | ExclusionConstraintAdded()
                 | ExclusionConstraintDropped()
+                | RowSecurityChanged()
             ):
                 return _table_object_up(change)
             case (
@@ -890,6 +914,7 @@ class DifferSQLGenerator:
                 | PrimaryKeyDropped()
                 | ExclusionConstraintAdded()
                 | ExclusionConstraintDropped()
+                | RowSecurityChanged()
             ):
                 return _table_object_down(change)
             case (
@@ -951,6 +976,7 @@ class DifferSQLGenerator:
                 | PrimaryKeyDropped()
                 | ExclusionConstraintAdded()
                 | ExclusionConstraintDropped()
+                | RowSecurityChanged()
                 | EnumTypeAdded()
                 | EnumTypeDropped()
                 | EnumValuesChanged()

@@ -64,6 +64,7 @@ from confiture.core.schema_change import (
     PrimaryKeyAdded,
     PrimaryKeyDropped,
     RebuildChange,
+    RowSecurityChanged,
     SchemaChange,
     SequenceAdded,
     SequenceDropped,
@@ -172,6 +173,10 @@ def _table_object_tier(change: TableObjectChange) -> RiskTier | None:
             | ExclusionConstraintDropped()
         ):
             return _TIER_BY_KIND["drop_constraint"]
+        case RowSecurityChanged():
+            # A switch, and its down switches it back. The change set leaves the
+            # statement unclassified (`alter_table`); the difference knows what it is.
+            return RiskTier.REVERSIBLE
         case _:
             assert_never(change)
 
@@ -255,6 +260,7 @@ def tier_of(change: SchemaChange) -> RiskTier | None:
             | PrimaryKeyDropped()
             | ExclusionConstraintAdded()
             | ExclusionConstraintDropped()
+            | RowSecurityChanged()
         ):
             return _table_object_tier(change)
         case (

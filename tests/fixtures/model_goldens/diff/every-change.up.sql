@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS audit (
     PRIMARY KEY (id)
 );
 
+ALTER TABLE parent DISABLE ROW LEVEL SECURITY;
+
 -- confiture:tier reversible
 ALTER TABLE people RENAME COLUMN full_name TO display_name;
 

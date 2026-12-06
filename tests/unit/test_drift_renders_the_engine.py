@@ -33,6 +33,8 @@ def test_every_schema_drift_kind_is_reached_from_the_table() -> None:
     reached |= set(REDEFINED_DRIFT_TYPES.values())
     # A constraint dropped and added under one name is one finding.
     reached.add(DriftType.CONSTRAINT_MISMATCH)
+    # A routine's redefinition, read for who it runs as alone (its body is no finding).
+    reached.add(DriftType.ROUTINE_SECURITY_MISMATCH)
     assert set(DriftType) - _NOT_THE_SCHEMAS == reached - {None}
 
 

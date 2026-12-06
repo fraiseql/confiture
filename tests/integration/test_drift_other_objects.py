@@ -92,14 +92,15 @@ def test_a_declared_object_the_database_lacks_is_critical(
 def test_an_object_of_a_declared_kind_the_tree_does_not_hold_is_info(
     tree: Path, fresh_database_factory: Callable[[str], str]
 ) -> None:
+    """But a policy on a table the tree declares is critical (test_drift_policies.py)."""
     url = _built(
         fresh_database_factory,
         "CREATE POLICY stray ON app.tb_doc USING (true)",
         "CREATE DOMAIN app.other AS text",
     )
     assert _items(url, tree) == [
+        ("extra_object", "critical", "policy", "tb_doc.stray"),
         ("extra_object", "info", "domain", "other"),
-        ("extra_object", "info", "policy", "tb_doc.stray"),
     ]
 
 
@@ -204,8 +205,15 @@ def test_under_all_a_kind_the_tree_never_declares_is_a_warning(
 def test_under_all_every_extra_object_is_a_warning(
     tree: Path, fresh_database_factory: Callable[[str], str]
 ) -> None:
+    url = _built(fresh_database_factory, "CREATE DOMAIN app.other AS text")
+    assert _all(url, tree) == [("extra_object", "warning", "domain", "other")]
+
+
+def test_under_all_a_stray_policy_on_a_declared_table_is_still_critical(
+    tree: Path, fresh_database_factory: Callable[[str], str]
+) -> None:
     url = _built(fresh_database_factory, "CREATE POLICY stray ON app.tb_doc USING (true)")
-    assert _all(url, tree) == [("extra_object", "warning", "policy", "tb_doc.stray")]
+    assert _all(url, tree) == [("extra_object", "critical", "policy", "tb_doc.stray")]
 
 
 def test_under_all_the_default_schema_is_still_not_extra(

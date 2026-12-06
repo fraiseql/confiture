@@ -190,7 +190,8 @@ def drift(
         help=(
             "Which stray schemas, extensions, domains, policies, … to report as extra_object: "
             "'declared' (default) only of a kind the DDL declares, as info; 'all' of every "
-            "kind, as a warning. Also drift.extra_objects in the config"
+            "kind, as a warning. A policy on a table the DDL declares is always reported, "
+            "as critical. Also drift.extra_objects in the config"
         ),
     ),
     format_output: str = format_option("table", "json"),

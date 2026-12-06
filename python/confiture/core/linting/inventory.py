@@ -46,6 +46,7 @@ from confiture.core.ddl_walk import (
     render_default,
     routine_body,
     routine_options,
+    row_security_edit,
     storage_pinned,
     tview_calls,
     tview_of,
@@ -192,6 +193,9 @@ class SchemaObject:
     #: A sequence's numeric options as written (``start``, ``increment``, …).
     sequence_options: dict[str, int | None] = field(default_factory=dict)
     has_primary_key: bool = False
+    #: A table's ``ENABLE`` / ``FORCE ROW LEVEL SECURITY``, as its ``ALTER``s left them.
+    row_security: bool = False
+    force_row_security: bool = False
     is_partition: bool = False
     is_temporary: bool = False
     comment: str | None = None
@@ -998,6 +1002,9 @@ def _apply_alter(parsed: ParsedFile, stmt: Any, inventory: Inventory) -> None:
             if (column := table.not_null_constraints.get(validated)) is not None:
                 _edited(table, column, not_null_validated=True)
             continue
+        if (security := row_security_edit(cmd)) is not None:
+            setattr(table, *security)
+            continue
         dropped = dropped_constraint(cmd)
         if dropped is not None:
             _drop_constraint(table, dropped)
@@ -1546,6 +1553,8 @@ def _model_table(obj: SchemaObject) -> Table:
         columns=tuple(obj.columns),
         constraints=tuple(obj.constraints),
         indexes=tuple(replace(ix, table=relation) for ix in obj.indexes),
+        row_security=obj.row_security,
+        force_row_security=obj.force_row_security,
     )
 
 

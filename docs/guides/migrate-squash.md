@@ -42,8 +42,11 @@ the scratch database.
    database, and its schema is dumped: extensions included, confiture's own tables
    (ledger, steps, lock holder) left out. With `--from-build`, the baseline is your
    tree instead (what `confiture build` produces for the config's environment), once a
-   drift check between it and the replayed database comes back empty. Otherwise it
-   refuses with `VALID_006` and lists the differences.
+   drift check between it and the replayed database comes back empty. The tree is built
+   on a second scratch database for that check and the two databases are compared as
+   PostgreSQL holds them, so each table's row-level security and each policy (command,
+   roles, `USING`, `WITH CHECK`) must match the replay exactly. Otherwise it refuses
+   with `VALID_006` and lists the differences.
 
 3. **It writes one migration.** `<version>_squashed_baseline.up.sql` holds the SQL,
    embedded, under a header naming what it replaced:

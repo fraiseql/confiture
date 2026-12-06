@@ -52,6 +52,7 @@ from confiture.core.schema_change import (
     ObjectReplaced,
     PrimaryKeyAdded,
     PrimaryKeyDropped,
+    RowSecurityChanged,
     SchemaChange,
     SchemaDiff,
     SequenceAdded,
@@ -794,6 +795,15 @@ def _other_redefined(
     return before.definition != after.definition
 
 
+def _compare_row_security(old: Table, new: Table) -> list[SchemaChange]:
+    """One ``RowSecurityChanged`` when either row-level security switch differs."""
+    before = (old.row_security, old.force_row_security)
+    after = (new.row_security, new.force_row_security)
+    if before == after:
+        return []
+    return [RowSecurityChanged(new.relation, *after, *before)]
+
+
 def _carried_indexes(model: SchemaModel, ref: ObjectRef) -> tuple[Index, ...]:
     """The indexes a materialized view or a TVIEW is created with: none backs a constraint.
 
@@ -1094,7 +1104,7 @@ class SchemaDiffer:
     def _compare_table(
         self, old_table: Table, new_table: Table, policy: ComparisonPolicy
     ) -> list[SchemaChange]:
-        """What changed inside one table: columns, indexes and every constraint kind."""
+        """What changed inside one table: columns, indexes, every constraint kind, row security."""
         return [
             *self._compare_table_columns(old_table, new_table, policy),
             *self._compare_indexes(
@@ -1105,6 +1115,7 @@ class SchemaDiffer:
             *self._compare_unique_constraints(old_table, new_table, policy),
             *self._compare_primary_keys(old_table, new_table, policy),
             *self._compare_exclusion_constraints(old_table, new_table, policy),
+            *_compare_row_security(old_table, new_table),
         ]
 
     def _renamed_tables(

@@ -255,8 +255,10 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [],
       "name": "tb_product",
+      "row_security": false,
       "schema": "catalog"
     },
     {
@@ -372,8 +374,10 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [],
       "name": "tb_vendor",
+      "row_security": false,
       "schema": "catalog"
     },
     {
@@ -529,8 +533,10 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [],
       "name": "tb_product",
+      "row_security": false,
       "schema": "prep_seed"
     },
     {
@@ -609,8 +615,10 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [],
       "name": "tb_vendor",
+      "row_security": false,
       "schema": "prep_seed"
     }
   ],

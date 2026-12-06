@@ -121,6 +121,13 @@ MUTATIONS = [
         id="drop-not-null",
     ),
     pytest.param(
+        "ALTER TABLE core.tb_widget ENABLE ROW LEVEL SECURITY",
+        "row_security_mismatch",
+        "critical",
+        "core.tb_widget",
+        id="enable-row-security",
+    ),
+    pytest.param(
         "DROP TABLE core.tb_other",
         "missing_table",
         "critical",

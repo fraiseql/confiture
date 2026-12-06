@@ -175,6 +175,7 @@ module moves, not when one grows.
 | `ownership_fixer.py` | database orchestration |
 | `pg_tviews_update.py` | database orchestration |
 | `pgtap_generator.py` | neutral |
+| `policy_expressions.py` | database orchestration |
 | `preconditions.py` | database orchestration |
 | `preflight.py` | database orchestration |
 | `progress.py` | neutral |

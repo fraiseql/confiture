@@ -306,6 +306,7 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [
         {
           "backs_constraint": false,
@@ -393,6 +394,7 @@
         }
       ],
       "name": "projects",
+      "row_security": false,
       "schema": null
     },
     {
@@ -729,6 +731,7 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [
         {
           "backs_constraint": false,
@@ -876,6 +879,7 @@
         }
       ],
       "name": "tasks",
+      "row_security": false,
       "schema": null
     },
     {
@@ -1096,6 +1100,7 @@
           "where": null
         }
       ],
+      "force_row_security": false,
       "indexes": [
         {
           "backs_constraint": false,
@@ -1163,6 +1168,7 @@
         }
       ],
       "name": "users",
+      "row_security": false,
       "schema": null
     }
   ],
