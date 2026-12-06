@@ -1,8 +1,8 @@
 # Confiture Development Guide
 
 **Project**: Confiture - PostgreSQL Migrations, Sweetly Done 🍓
-**Version**: 1.49.0
-**Last Updated**: November 13, 2026
+**Version**: 1.50.0
+**Last Updated**: December 6, 2026
 **Current Status**: Production-Ready
 
 > **Status**: Production-ready. Actively used in production since March 2026.
@@ -1530,8 +1530,8 @@ When stuck, ask:
 
 ---
 
-**Last Updated**: November 13, 2026
-**Version**: 1.49.0
+**Last Updated**: December 6, 2026
+**Version**: 1.50.0
 
 ---
 

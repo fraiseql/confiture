@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.50.0] - 2026-12-06
+
+Security release (GHSA-x4q3-282j-v3m6, GHSA-g3f9-chmq-3m7h). The changes marked ⚠️
+make a command fail or refuse where it used to pass: read them before upgrading.
+
 ### Changed
 
 - Refreshed the dependency lock (#840). Notable updates: pglast 8.9, fastapi
