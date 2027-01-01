@@ -24,6 +24,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Only the first line counts, and a file without the line is read as before;
   the differ still never learns what an artifact is.
 
+### Changed
+
+- **The desired-state fixture is fraiseql's emit-ddl format 2.** The checked-in
+  artifact (`tests/fixtures/desired_state/emit_ddl/`) is what `fraiseql compile
+  --emit-ddl` 2.19.1 writes for `types.json` with `[accent_insensitive]` declared
+  (`fraiseql.toml` beside it): each file carries the format and compiler header,
+  and `accent-insensitive.sql` adds the `fraiseql` schema, the `unaccent`
+  extension and the SQL-standard function that folds through it. The expected
+  migration creates all three. The hand-added `90_indexes.sql` is gone: emit-ddl
+  writes every index in its table's file, and the localized-field index on
+  `tv_product`, which `fraiseql compile` prints for the deployer to create, is
+  composed in by the tests that need it (#679, #788).
+
 ### Fixed
 
 - **A SQL-standard routine body (`RETURN expr`, `BEGIN ATOMIC … END`) is compared,

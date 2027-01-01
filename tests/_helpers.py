@@ -5,7 +5,9 @@ import dataclasses
 import inspect
 import os
 import re
+import shutil
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import psycopg
@@ -19,6 +21,21 @@ _ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 PLPGSQL_CHECK = "plpgsql_check"
 
 _PLPGSQL_CHECK_URL: list[str | None] = []
+
+#: The checked-in desired state: what ``fraiseql compile --emit-ddl`` wrote (issue #196).
+DESIRED_STATE = Path(__file__).parent / "fixtures" / "desired_state"
+EMIT_DDL = DESIRED_STATE / "emit_ddl"
+
+
+def artifact_with_localized_index(directory: Path) -> Path:
+    """A copy of the emit-ddl artifact in *directory* with the localized-field index beside it.
+
+    ``fraiseql compile`` prints that index for the deployer to create and ``--emit-ddl`` does
+    not carry it: it indexes ``tv_product``, a relation the artifact does not declare (#679).
+    """
+    shutil.copytree(EMIT_DDL, directory)
+    shutil.copy(DESIRED_STATE / "localized_index.sql", directory / "90_indexes.sql")
+    return directory
 
 
 def strip_ansi(text: str) -> str:

@@ -6,22 +6,22 @@ round trip a deployer runs: diff the two, generate the migration, certify it
 with preflight, apply it, and find nothing left to migrate. Every step here is
 the CLI call the deployer would make, against the local test database.
 
-The artifact indexes ``tv_product``, a relation the application's own schema
-declares and the artifact does not. Diffed alone it is refused (``DIFFER_406``):
-a desired state is whole, and one without ``tv_product`` would drop it. The
-deployer composes the artifact into the tree that declares it.
+The deployer adds the localized-field index ``fraiseql compile`` prints, on
+``tv_product``: a relation the application's own schema declares and the artifact
+does not. The artifact and the index alone are refused (``DIFFER_406``): a desired
+state is whole, and one without ``tv_product`` would drop it. The deployer composes
+them into the tree that declares it.
 """
 
 import json
-import shutil
 from pathlib import Path
 
 import psycopg
+from tests._helpers import EMIT_DDL as ARTIFACT
+from tests._helpers import artifact_with_localized_index
 from typer.testing import CliRunner
 
 from confiture.cli.main import app
-
-ARTIFACT = Path(__file__).parent.parent / "fixtures" / "desired_state" / "emit_ddl"
 
 runner = CliRunner()
 
@@ -47,14 +47,15 @@ def _database(connection: psycopg.Connection, url: str, tmp_path: Path) -> Path:
     return config
 
 
-def test_the_artifact_alone_is_refused(
+def test_the_artifact_and_index_alone_are_refused(
     clean_test_db: psycopg.Connection, test_db_url: str, tmp_path: Path
 ) -> None:
     config = _database(clean_test_db, test_db_url, tmp_path)
+    artifact = artifact_with_localized_index(tmp_path / "artifact")
 
     result = runner.invoke(
         app,
-        ["migrate", "diff", "--from", "db", "--to", str(ARTIFACT), "--config", str(config),
+        ["migrate", "diff", "--from", "db", "--to", str(artifact), "--config", str(config),
          "--format", "json"],
     )  # fmt: skip
 
@@ -68,8 +69,7 @@ def test_round_trip_leaves_nothing_to_migrate(
     clean_test_db: psycopg.Connection, test_db_url: str, tmp_path: Path
 ) -> None:
     config = _database(clean_test_db, test_db_url, tmp_path)
-    composed = tmp_path / "schema"
-    shutil.copytree(ARTIFACT, composed)
+    composed = artifact_with_localized_index(tmp_path / "schema")
     (composed / "10_tv_product.sql").write_text(TV_PRODUCT)
     migrations = tmp_path / "migrations"
 
@@ -89,10 +89,16 @@ def test_round_trip_leaves_nothing_to_migrate(
         "--format", "json",
     )  # fmt: skip
     payload = json.loads(preflight.stdout)
-    assert payload["ok"] and payload["window_safe"], payload["issues"]
-    assert {change["tier"] for change in payload["change_set"]["changes"]} == {"additive"}, payload[
-        "change_set"
-    ]
+    # A CREATE OR REPLACE FUNCTION may replace a function readers on the old version call:
+    # preflight cannot tell, so the window is not certified safe, for that reason alone.
+    assert payload["ok"], payload["issues"]
+    assert not payload["window_safe"]
+    replica = [i for i in payload["issues"] if i["code"].startswith("PFLIGHT_REPLICA")]
+    assert [i["code"] for i in replica] == ["PFLIGHT_REPLICA_REPLACE_OBJECT"], replica
+    assert {change["tier"] for change in payload["change_set"]["changes"]} <= {
+        "additive",
+        "reversible",
+    }, payload["change_set"]
 
     _invoke("migrate", "up", "--migrations-dir", str(migrations), "--config", str(config))
 
@@ -120,8 +126,10 @@ def test_an_index_on_the_new_table_is_proven_new_against_the_target(
     with psycopg.connect(fresh_database, autocommit=True) as copy:
         copy.execute((ARTIFACT / "user.sql").read_text())
         copy.execute(TV_PRODUCT)
-    composed = tmp_path / "schema"
-    shutil.copytree(ARTIFACT, composed)
+    composed = artifact_with_localized_index(tmp_path / "schema")
+    # The accent-insensitive function is a CREATE OR REPLACE, which no target proves new:
+    # the round trip above covers it, and this case is about the table.
+    (composed / "accent-insensitive.sql").unlink()
     (composed / "10_tv_product.sql").write_text(TV_PRODUCT)
     with (composed / "post.sql").open("a") as post:
         post.write(POST_TITLE)
