@@ -24,8 +24,10 @@ from confiture.core._migrator.discovery import discover_migration_files, parse_m
 from confiture.core._migrator.events import UpObserver, emit
 from confiture.core.backfill import BackfillExecutor, BackfillSettings
 from confiture.core.checksum import compute_checksum
+from confiture.core.created_by_up import Created
 from confiture.core.expand_contract import BackfillSpec, StagedPlan, plannable
 from confiture.core.ledger import LedgerRow, record_migration, steps_table, table_identifier
+from confiture.core.live_catalog import extensions_and_schemas
 from confiture.core.schema_facts import server_major
 from confiture.exceptions import ConfiturError, MigrationError, ValidationError
 
@@ -239,6 +241,7 @@ def resume(
         )
     migrator.initialize()  # the ledger and, beside it, the checkpoint table — idempotent
     store = CheckpointStore(migrator.connection, steps_table(_tracking_table(migrator)))
+    before = extensions_and_schemas(migrator.connection)
     started = time.perf_counter()
     for index, staged in enumerate(plans):
         run(
@@ -260,6 +263,7 @@ def resume(
             name=name,
             execution_time_ms=int((time.perf_counter() - started) * 1000),
             checksum=compute_checksum(up_file),
+            created=Created.between(before, extensions_and_schemas(migrator.connection)),
         ),
     )
     migrator.connection.commit()

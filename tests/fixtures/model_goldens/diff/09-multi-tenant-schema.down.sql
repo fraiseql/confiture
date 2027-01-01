@@ -36,11 +36,44 @@ DROP TABLE catalog.tb_product;
 -- confiture:tier irreversible
 DROP TABLE catalog.tb_company;
 
--- confiture:tier irreversible
-DROP SCHEMA IF EXISTS management;
+-- schema management is dropped only if this migration's up created it
+DO $confiture$
+BEGIN
+    IF to_regclass('confiture_migrations') IS NOT NULL THEN
+        IF EXISTS (
+            SELECT 1 FROM confiture_migrations AS ledger
+            WHERE ledger.version = '<version>'
+            AND to_jsonb(ledger) -> 'created_schemas' ? 'management'
+        ) THEN
+            DROP SCHEMA IF EXISTS management;
+        END IF;
+    END IF;
+END $confiture$;
 
--- confiture:tier irreversible
-DROP SCHEMA IF EXISTS catalog;
+-- schema catalog is dropped only if this migration's up created it
+DO $confiture$
+BEGIN
+    IF to_regclass('confiture_migrations') IS NOT NULL THEN
+        IF EXISTS (
+            SELECT 1 FROM confiture_migrations AS ledger
+            WHERE ledger.version = '<version>'
+            AND to_jsonb(ledger) -> 'created_schemas' ? 'catalog'
+        ) THEN
+            DROP SCHEMA IF EXISTS catalog;
+        END IF;
+    END IF;
+END $confiture$;
 
--- confiture:tier irreversible
-DROP SCHEMA IF EXISTS app;
+-- schema app is dropped only if this migration's up created it
+DO $confiture$
+BEGIN
+    IF to_regclass('confiture_migrations') IS NOT NULL THEN
+        IF EXISTS (
+            SELECT 1 FROM confiture_migrations AS ledger
+            WHERE ledger.version = '<version>'
+            AND to_jsonb(ledger) -> 'created_schemas' ? 'app'
+        ) THEN
+            DROP SCHEMA IF EXISTS app;
+        END IF;
+    END IF;
+END $confiture$;

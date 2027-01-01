@@ -31,14 +31,58 @@ DROP TABLE tb_post;
 -- confiture:tier irreversible
 DROP TABLE tb_user;
 
--- confiture:tier destructive
-DROP EXTENSION IF EXISTS "uuid-ossp";
+-- extension "uuid-ossp" is dropped only if this migration's up created it
+DO $confiture$
+BEGIN
+    IF to_regclass('confiture_migrations') IS NOT NULL THEN
+        IF EXISTS (
+            SELECT 1 FROM confiture_migrations AS ledger
+            WHERE ledger.version = '<version>'
+            AND to_jsonb(ledger) -> 'created_extensions' ? 'uuid-ossp'
+        ) THEN
+            DROP EXTENSION IF EXISTS "uuid-ossp";
+        END IF;
+    END IF;
+END $confiture$;
 
--- confiture:tier destructive
-DROP EXTENSION IF EXISTS unaccent;
+-- extension unaccent is dropped only if this migration's up created it
+DO $confiture$
+BEGIN
+    IF to_regclass('confiture_migrations') IS NOT NULL THEN
+        IF EXISTS (
+            SELECT 1 FROM confiture_migrations AS ledger
+            WHERE ledger.version = '<version>'
+            AND to_jsonb(ledger) -> 'created_extensions' ? 'unaccent'
+        ) THEN
+            DROP EXTENSION IF EXISTS unaccent;
+        END IF;
+    END IF;
+END $confiture$;
 
--- confiture:tier destructive
-DROP EXTENSION IF EXISTS pg_trgm;
+-- extension pg_trgm is dropped only if this migration's up created it
+DO $confiture$
+BEGIN
+    IF to_regclass('confiture_migrations') IS NOT NULL THEN
+        IF EXISTS (
+            SELECT 1 FROM confiture_migrations AS ledger
+            WHERE ledger.version = '<version>'
+            AND to_jsonb(ledger) -> 'created_extensions' ? 'pg_trgm'
+        ) THEN
+            DROP EXTENSION IF EXISTS pg_trgm;
+        END IF;
+    END IF;
+END $confiture$;
 
--- confiture:tier destructive
-DROP EXTENSION IF EXISTS btree_gist;
+-- extension btree_gist is dropped only if this migration's up created it
+DO $confiture$
+BEGIN
+    IF to_regclass('confiture_migrations') IS NOT NULL THEN
+        IF EXISTS (
+            SELECT 1 FROM confiture_migrations AS ledger
+            WHERE ledger.version = '<version>'
+            AND to_jsonb(ledger) -> 'created_extensions' ? 'btree_gist'
+        ) THEN
+            DROP EXTENSION IF EXISTS btree_gist;
+        END IF;
+    END IF;
+END $confiture$;

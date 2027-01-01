@@ -23,9 +23,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   number) is refused by name instead of being diffed as if nothing had changed.
   Only the first line counts, and a file without the line is read as before;
   the differ still never learns what an artifact is.
+- **The ledger records the extensions and schemas each up created**
+  (`created_extensions`, `created_schemas`, both `TEXT[]`). `migrate up` and
+  `migrate steps` read `pg_extension` and `pg_namespace` before and after a
+  migration's up and record what appeared. A ledger created before the columns
+  gains them the next time `migrate up` runs.
 
 ### Changed
 
+- ⚠️ **A generated down drops an extension or a schema only if its up created
+  it.** `CREATE EXTENSION IF NOT EXISTS` and `CREATE SCHEMA IF NOT EXISTS` do
+  nothing where the object exists, and the down `migrate diff --generate` wrote
+  dropped it anyway, taking an extension or a schema something else had created.
+  The down now drops one in a `DO` block that asks the migration's ledger row,
+  without `CASCADE`, so a down run by hand with `psql` asks too. A database with
+  no ledger, a row with nothing recorded (an up run by hand) and a ledger from
+  before the columns drop nothing. The block names the configured
+  `tracking_table`; `MigrationGenerator` takes it as `tracking_table=`. A down
+  rendered with no ledger (`DifferSQLGenerator.generate_down` without `ledger=`)
+  writes the drop as a comment. The block has no tier line: the classifier
+  preflight reads cannot tier a `DO` block. The diff goldens carry the new
+  block, its version normalised as the header's is.
 - **The desired-state fixture is fraiseql's emit-ddl format 2.** The checked-in
   artifact (`tests/fixtures/desired_state/emit_ddl/`) is what `fraiseql compile
   --emit-ddl` 2.19.1 writes for `types.json` with `[accent_insensitive]` declared

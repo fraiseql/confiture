@@ -925,6 +925,24 @@ def schema_exists(conn: psycopg.Connection, schema: str) -> bool:
     return bool(_scalar(conn, _SCHEMA_EXISTS, (schema,)))
 
 
+_EXTENSIONS_AND_SCHEMAS = """
+SELECT 'extension', extname FROM pg_extension
+UNION ALL
+SELECT 'schema', nspname FROM pg_namespace
+"""
+
+
+def extensions_and_schemas(conn: psycopg.Connection) -> frozenset[tuple[str, str]]:
+    """Every extension and schema the database holds, as ``(kind, name)``.
+
+    ``migrate up`` reads it before and after a migration's up: what appeared is
+    what the up created (:class:`~confiture.core.created_by_up.Created`).
+    """
+    with conn.cursor() as cursor:
+        cursor.execute(_EXTENSIONS_AND_SCHEMAS)
+        return frozenset((kind, name) for kind, name in cursor.fetchall())
+
+
 def constraint_exists(
     conn: psycopg.Connection, schema: str, table: str, name: str, kind: str | None = None
 ) -> bool:

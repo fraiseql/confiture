@@ -19,8 +19,10 @@ from confiture.core._migrator.discovery import parse_migration_filename
 from confiture.core.change_order import apply_order
 from confiture.core.change_set import classify_statements
 from confiture.core.change_set.diff_tiers import tier_of
+from confiture.core.created_by_up import Ledger
 from confiture.core.created_relations import creates_line
 from confiture.core.differ_sql import DifferSQLGenerator
+from confiture.core.ledger import DEFAULT_TRACKING_TABLE
 from confiture.core.migration_analyzer import runs_in_one_transaction
 from confiture.core.risk_tier import RiskTier, worst_tier
 from confiture.core.schema_change import (
@@ -105,13 +107,17 @@ class MigrationGenerator:
         >>> migration_file = generator.generate(diff, name="add_users_table")
     """
 
-    def __init__(self, migrations_dir: Path):
+    def __init__(self, migrations_dir: Path, *, tracking_table: str = DEFAULT_TRACKING_TABLE):
         """Initialize migration generator.
 
         Args:
             migrations_dir: Directory where migration files will be created
+            tracking_table: The ledger ``migrate up`` records in, as configured: a
+                down drops an extension or a schema only when its row there says
+                the up created it.
         """
         self.migrations_dir = migrations_dir
+        self.tracking_table = tracking_table
         self._sql_gen = DifferSQLGenerator()
 
     def generate(
@@ -212,7 +218,11 @@ class MigrationGenerator:
         up_path = self.migrations_dir / f"{version}_{name}.up.sql"
         changes = apply_order(diff.changes)
         plain = self._plain(changes)
-        downs = {id(change): self._change_to_down_sql(change, plain=plain) for change in changes}
+        ledger = Ledger(self.tracking_table, version)
+        downs = {
+            id(change): self._change_to_down_sql(change, plain=plain, ledger=ledger)
+            for change in changes
+        }
         up_path.write_text(header + gate + self._up_statements(changes, downs, plain=plain))
         down_path = up_path.with_name(up_path.name.replace(".up.sql", ".down.sql"))
         down_path.write_text(header + self._down_statements(changes[::-1], downs, plain=plain))
@@ -446,7 +456,9 @@ class MigrationGenerator:
         changes = apply_order(diff.changes)
         plain = self._plain(changes)
         up_statements = self._generate_up_statements(changes, plain=plain)
-        down_statements = self._generate_down_statements(changes, plain=plain)
+        down_statements = self._generate_down_statements(
+            changes, plain=plain, ledger=Ledger(self.tracking_table, version)
+        )
 
         template = '''"""Migration: {name}
 
@@ -543,12 +555,15 @@ class {class_name}(Migration):
 
         return "\n".join(statements) if statements else "        pass  # No operations"
 
-    def _generate_down_statements(self, changes: list[SchemaChange], *, plain: bool) -> str:
+    def _generate_down_statements(
+        self, changes: list[SchemaChange], *, plain: bool, ledger: Ledger
+    ) -> str:
         """Generate SQL statements for down migration.
 
         Args:
             changes: List of schema changes
             plain: Whether a relation a change proves new is created plainly
+            ledger: The ledger row an extension's or a schema's drop asks
 
         Returns:
             Python code with execute() calls
@@ -557,7 +572,7 @@ class {class_name}(Migration):
 
         # Process changes in reverse order for rollback
         for change in reversed(changes):
-            sql = self._change_to_down_sql(change, plain=plain)
+            sql = self._change_to_down_sql(change, plain=plain, ledger=ledger)
             if sql:
                 statements.append(
                     _execute_call(self._declaring(change, sql, down=True, plain=plain))
@@ -659,9 +674,11 @@ class {class_name}(Migration):
 
         return (resolved, output_path)
 
-    def _change_to_down_sql(self, change: SchemaChange, *, plain: bool = False) -> str | None:
+    def _change_to_down_sql(
+        self, change: SchemaChange, *, plain: bool = False, ledger: Ledger | None = None
+    ) -> str | None:
         """The statement that undoes *change*, or ``None`` when no rollback is derived."""
-        sql = self._sql_gen.generate_down(change, plain_creates=plain)
+        sql = self._sql_gen.generate_down(change, plain_creates=plain, ledger=ledger)
         return sql.rstrip("\n") if sql else None
 
     def check_name_conflict(self, name: str) -> list[Path]:

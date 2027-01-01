@@ -10,8 +10,30 @@ DROP TABLE tb_user;
 -- confiture:tier irreversible
 DROP TABLE tb_post;
 
--- confiture:tier destructive
-DROP EXTENSION IF EXISTS unaccent;
+-- extension unaccent is dropped only if this migration's up created it
+DO $confiture$
+BEGIN
+    IF to_regclass('tb_confiture') IS NOT NULL THEN
+        IF EXISTS (
+            SELECT 1 FROM tb_confiture AS ledger
+            WHERE ledger.version = '20260101000000'
+            AND to_jsonb(ledger) -> 'created_extensions' ? 'unaccent'
+        ) THEN
+            DROP EXTENSION IF EXISTS unaccent;
+        END IF;
+    END IF;
+END $confiture$;
 
--- confiture:tier irreversible
-DROP SCHEMA IF EXISTS fraiseql;
+-- schema fraiseql is dropped only if this migration's up created it
+DO $confiture$
+BEGIN
+    IF to_regclass('tb_confiture') IS NOT NULL THEN
+        IF EXISTS (
+            SELECT 1 FROM tb_confiture AS ledger
+            WHERE ledger.version = '20260101000000'
+            AND to_jsonb(ledger) -> 'created_schemas' ? 'fraiseql'
+        ) THEN
+            DROP SCHEMA IF EXISTS fraiseql;
+        END IF;
+    END IF;
+END $confiture$;

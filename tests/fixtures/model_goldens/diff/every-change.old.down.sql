@@ -40,5 +40,16 @@ DROP TYPE IF EXISTS retired_status;
 -- confiture:tier destructive
 DROP TYPE IF EXISTS mood;
 
--- confiture:tier irreversible
-DROP SCHEMA IF EXISTS ren;
+-- schema ren is dropped only if this migration's up created it
+DO $confiture$
+BEGIN
+    IF to_regclass('confiture_migrations') IS NOT NULL THEN
+        IF EXISTS (
+            SELECT 1 FROM confiture_migrations AS ledger
+            WHERE ledger.version = '<version>'
+            AND to_jsonb(ledger) -> 'created_schemas' ? 'ren'
+        ) THEN
+            DROP SCHEMA IF EXISTS ren;
+        END IF;
+    END IF;
+END $confiture$;
