@@ -113,6 +113,12 @@
     "exit_code": 0,
     "resolution_hint": "Fix the file's syntax or exclude it from the build; the duplicate scan skipped it, so an object it defines twice is not reported"
   },
+  "SCHEMA_207": {
+    "message_template": "{file} is a fraiseql emit-ddl format {format} file; confiture reads formats {formats}",
+    "severity": "error",
+    "exit_code": 4,
+    "resolution_hint": "Upgrade confiture to a release that reads this format, or emit the DDL with a fraiseql-cli that writes one of the formats confiture reads"
+  },
   "DIFFER_400": {
     "message_template": "Cannot parse SQL DDL",
     "severity": "error",

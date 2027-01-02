@@ -2,7 +2,14 @@
 -- Version: 20260101000000
 
 -- confiture:tier additive
-CREATE TABLE IF NOT EXISTS tb_post (
+CREATE SCHEMA IF NOT EXISTS fraiseql;
+
+-- confiture:tier additive
+CREATE EXTENSION IF NOT EXISTS unaccent WITH SCHEMA public;
+
+-- confiture:creates tb_post
+-- confiture:tier additive
+CREATE TABLE tb_post (
     id INTEGER NOT NULL,
     author_id INTEGER NOT NULL,
     title TEXT NOT NULL,
@@ -10,8 +17,9 @@ CREATE TABLE IF NOT EXISTS tb_post (
     score DOUBLE PRECISION
 );
 
+-- confiture:creates tb_user
 -- confiture:tier additive
-CREATE TABLE IF NOT EXISTS tb_user (
+CREATE TABLE tb_user (
     id INTEGER NOT NULL,
     email TEXT NOT NULL,
     display_name TEXT,
@@ -19,6 +27,5 @@ CREATE TABLE IF NOT EXISTS tb_user (
     created_at TIMESTAMPTZ NOT NULL
 );
 
--- confiture:tier additive
--- tv_product is not declared in this schema: the index assumes it exists
-CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_tv_product_name_fr ON tv_product (((data -> 'name' ->> 'fr') COLLATE "fr-x-icu"));
+-- confiture:tier reversible
+CREATE OR REPLACE FUNCTION fraiseql.unaccent(text) RETURNS text LANGUAGE sql IMMUTABLE PARALLEL safe RETURNS NULL ON NULL INPUT RETURN public.unaccent(CAST('"public".unaccent' AS regdictionary), $1);

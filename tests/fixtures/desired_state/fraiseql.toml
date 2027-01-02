@@ -1,0 +1,3 @@
+# Beside types.json when `fraiseql compile types.json --emit-ddl emit_ddl` wrote emit_ddl/:
+# the section that adds accent-insensitive.sql (emit-ddl format 2).
+[accent_insensitive]

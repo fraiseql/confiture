@@ -186,6 +186,16 @@ ERROR_CODE_DEFINITIONS: tuple[dict[str, str | int | None], ...] = (
             "skipped it, so an object it defines twice is not reported"
         ),
     },
+    {
+        "code": "SCHEMA_207",
+        "message_template": "{file} is a fraiseql emit-ddl format {format} file; confiture reads formats {formats}",
+        "severity": "error",
+        "exit_code": 4,
+        "resolution_hint": (
+            "Upgrade confiture to a release that reads this format, or emit the DDL with a "
+            "fraiseql-cli that writes one of the formats confiture reads"
+        ),
+    },
     # ========== DIFFER (400-499): Schema diff detection errors → exit code 5 ==========
     {
         "code": "DIFFER_400",
