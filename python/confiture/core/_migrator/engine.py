@@ -33,6 +33,7 @@ from confiture.core._migrator.discovery import (
     find_duplicate_migration_versions,
 )
 from confiture.core._migrator.ports import ApplyStage, Strategy
+from confiture.core.created_by_up import Created
 from confiture.core.dry_run import DryRunResult
 from confiture.core.hooks import HookRegistry
 from confiture.core.hooks.context import ExecutionContext
@@ -250,14 +251,20 @@ class MigrationEngine:
         migration_file: Path | None = None,
         *,
         applied_by: str | None = None,
+        created: Created | None = None,
     ) -> None:
-        """Record migration in tracking table with checksum.
+        """Record migration in tracking table with checksum and what its up created.
 
         ``applied_by`` defaults to the connection's ``current_user`` when None;
         pre-0.17.0 rows keep ``applied_by IS NULL`` as a documented invariant.
         """
         apply_impl.record_applied(
-            self, migration, execution_time_ms, migration_file, applied_by=applied_by
+            self,
+            migration,
+            execution_time_ms,
+            migration_file,
+            applied_by=applied_by,
+            created=created,
         )
 
     def mark_applied(

@@ -141,7 +141,9 @@ PAIRS: tuple[tuple[str, str, str], ...] = (
     ("tview-indexes", "tview-indexes.old", "tview-indexes.new"),
 )
 
-_VERSION = re.compile(r"\b\d{14}(?=_golden\b)|(?<=-- Version: )\d{14}\b")
+_VERSION = re.compile(
+    r"\b\d{14}(?=_golden\b)|(?<=-- Version: )\d{14}\b|(?<=ledger\.version = .)\d{14}\b"
+)
 
 
 def _run(*argv: str, cwd: Path = REPO_ROOT) -> subprocess.CompletedProcess[str]:

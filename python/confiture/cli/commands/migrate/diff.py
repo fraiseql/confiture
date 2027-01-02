@@ -34,6 +34,7 @@ from confiture.core.differ import (
     refuse_quoted_names,
     refuse_undeclared_relations,
 )
+from confiture.core.ledger import DEFAULT_TRACKING_TABLE
 from confiture.core.migration_generator import MigrationGenerator
 from confiture.core.relation_exclusion import Exclusion, exclusion_from
 from confiture.core.schema_change import SchemaDiff
@@ -250,7 +251,9 @@ def _generated(
             output_file=report,
         )
     migrations_dir.mkdir(parents=True, exist_ok=True)
-    generator = MigrationGenerator(migrations_dir=migrations_dir)
+    generator = MigrationGenerator(
+        migrations_dir=migrations_dir, tracking_table=_tracking_table_of(config)
+    )
     gate = _destructive_policy(
         config, allow=allow, forbid=forbid, json_mode=json_mode, report=report
     )
@@ -392,6 +395,17 @@ def _exclusion(
         return exclusion_from(data, cli)
     except ConfigurationError as exc:
         fail(exc, json_mode=json_mode, output_file=report)
+
+
+def _tracking_table_of(config: Path) -> str:
+    """The ledger a generated down asks what its up created; the default without a config.
+
+    The positional form needs no config file, and then the migration is read against
+    the default ``tb_confiture``, as ``migrate up`` with no ``tracking_table`` records in.
+    """
+    if not config.exists():
+        return DEFAULT_TRACKING_TABLE
+    return _get_tracking_table(_core_connection.load_config(config))
 
 
 def _destructive_policy(

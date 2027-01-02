@@ -32,11 +32,13 @@ from confiture.core._migrator._constants import _VIEW_COLUMN_RENAME_RE
 from confiture.core._migrator.loader import load_migration_class
 from confiture.core._migrator.ports import ApplyStage, EngineHost, Strategy
 from confiture.core.checksum import compute_checksum
+from confiture.core.created_by_up import Created
 from confiture.core.dry_run import DryRunExecutor, DryRunResult
 from confiture.core.expand_contract import StagedPlan
 from confiture.core.hooks import HookError
 from confiture.core.hooks.phases import HookPhase
 from confiture.core.ledger import LedgerRow, record_migration, steps_table
+from confiture.core.live_catalog import extensions_and_schemas
 from confiture.core.preconditions import PreconditionValidationError, PreconditionValidator
 from confiture.core.step_runner import CheckpointStore, RunOptions, run
 from confiture.exceptions import MigrationError
@@ -123,11 +125,15 @@ def _between_hooks(
     migration: Migration,
     *,
     body: Callable[[], None],
-    then: Callable[[int], None],
+    then: Callable[[int, Created], None],
     failed: Callable[[Exception], Exception],
     prepare: Callable[[], None] = lambda: None,
 ) -> None:
     """``BEFORE_EXECUTE``, the body, ``AFTER_EXECUTE``, then *then* with the elapsed ms.
+
+    *then* also gets what the body created: the extensions and schemas the database
+    holds after it and did not before, which the ledger row records so a generated
+    down drops only those (:mod:`confiture.core.created_by_up`).
 
     A failure anywhere runs ``AFTER_EXECUTE`` with ``success=False`` and raises what
     *failed* makes of it — the error itself, or the ``MigrationError`` the strategy
@@ -137,13 +143,15 @@ def _between_hooks(
     try:
         prepare()
         stage.trigger_hook(HookPhase.BEFORE_EXECUTE, migration, execution_time_ms=0, success=False)
+        before = extensions_and_schemas(stage.connection)
         started = time.perf_counter()
         body()
         elapsed = _elapsed_ms(started)
+        created = Created.between(before, extensions_and_schemas(stage.connection))
         stage.trigger_hook(
             HookPhase.AFTER_EXECUTE, migration, execution_time_ms=elapsed, success=True
         )
-        then(elapsed)
+        then(elapsed, created)
     # Reason: migration and hook code is user code; any failure runs the failure hooks and is re-raised
     except Exception as e:
         stage.trigger_hook(
@@ -181,10 +189,12 @@ class Transactional:
             migration.up()
             _guard_the_envelope(stage.connection, migration)
 
-        def then(elapsed: int) -> None:
+        def then(elapsed: int, created: Created) -> None:
             # A forced re-apply runs the body again but writes no second row.
             if not already_applied:
-                stage.record(migration, elapsed, migration_file, applied_by=applied_by)
+                stage.record(
+                    migration, elapsed, migration_file, applied_by=applied_by, created=created
+                )
             release_savepoint(stage.connection, savepoint)
             if commit:
                 stage.connection.commit()
@@ -235,9 +245,11 @@ class Autocommit:
             "Manual cleanup may be required on failure."
         )
 
-        def then(elapsed: int) -> None:
+        def then(elapsed: int, created: Created) -> None:
             if not already_applied:
-                stage.record(migration, elapsed, migration_file, applied_by=applied_by)
+                stage.record(
+                    migration, elapsed, migration_file, applied_by=applied_by, created=created
+                )
             logger.info(
                 f"Successfully applied non-transactional migration "
                 f"{migration.version} ({migration.name})"
@@ -309,9 +321,11 @@ class Online:
                     options=self.options,
                 )
 
-        def then(elapsed: int) -> None:
+        def then(elapsed: int, created: Created) -> None:
             if not already_applied:
-                stage.record(migration, elapsed, migration_file, applied_by=applied_by)
+                stage.record(
+                    migration, elapsed, migration_file, applied_by=applied_by, created=created
+                )
             stage.connection.commit()
 
         _between_hooks(stage, migration, body=body, then=then, failed=lambda e: e)
@@ -418,8 +432,9 @@ def record_applied(
     migration_file: Path | None = None,
     *,
     applied_by: str | None = None,
+    created: Created | None = None,
 ) -> None:
-    """Record a migration ``up()`` just applied, with its file's checksum."""
+    """Record a migration ``up()`` just applied, with its file's checksum and what it created."""
     checksum = None
     if migration_file is not None and migration_file.exists():
         checksum = compute_checksum(migration_file)
@@ -433,6 +448,7 @@ def record_applied(
             execution_time_ms=execution_time_ms,
             checksum=checksum,
             applied_by=applied_by,
+            created=created or Created(),
         ),
     )
 

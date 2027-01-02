@@ -17,7 +17,9 @@ CREATE TABLE tb_confiture (
     execution_time_ms INTEGER,
     checksum          VARCHAR(64),
     applied_by        TEXT,
-    archived_into     VARCHAR(255)
+    archived_into     VARCHAR(255),
+    created_extensions TEXT[],
+    created_schemas   TEXT[]
 );
 
 CREATE INDEX idx_tb_confiture_pk_confiture ON tb_confiture(pk_confiture);
@@ -40,6 +42,37 @@ CREATE INDEX idx_tb_confiture_applied_at   ON tb_confiture(applied_at DESC);
 | `checksum` | `VARCHAR(64)` | SHA-256 of the migration file at apply time. Compared by `migrate validate` and `migrate preflight`. `NULL` for baselined rows. |
 | `applied_by` | `TEXT` | The role that applied the migration (`current_user`, or the `apply-as` role). `NULL` on rows from before 0.17.0. |
 | `archived_into` | `VARCHAR(255)` | The squashed baseline this row was archived into, or `NULL`. An archived row stays applied and keeps its `applied_at`, checksum and role, but it is history: never pending, never checked against a file, never rolled back. A ledger created before the column gains it the next time `migrate up` runs; read-only commands treat its absence as `NULL`. |
+| `created_extensions` | `TEXT[]` | The extensions the database held after this migration's up ran and not before: the ones the up created. `NULL` when it created none, and on rows `migrate up` did not write (a baseline, a squash, an up run by hand). |
+| `created_schemas` | `TEXT[]` | The same for schemas. A ledger created before the two columns gains them the next time `migrate up` runs. |
+
+### What a generated down drops
+
+`CREATE EXTENSION IF NOT EXISTS` and `CREATE SCHEMA IF NOT EXISTS` do nothing where the object
+already exists, and then the object is not the migration's: something else created it, and
+something may use it. So the down `migrate diff --generate` writes drops an extension or a schema
+only when this migration's row lists it in `created_extensions` or `created_schemas`:
+
+```sql
+-- extension unaccent is dropped only if this migration's up created it
+DO $confiture$
+BEGIN
+    IF to_regclass('tb_confiture') IS NOT NULL THEN
+        IF EXISTS (
+            SELECT 1 FROM tb_confiture AS ledger
+            WHERE ledger.version = '20260101000000'
+            AND to_jsonb(ledger) -> 'created_extensions' ? 'unaccent'
+        ) THEN
+            DROP EXTENSION IF EXISTS unaccent;
+        END IF;
+    END IF;
+END $confiture$;
+```
+
+The check is in the file, so a down run by hand with `psql` makes it too. A database with no
+ledger, a row with nothing recorded (the up was run by hand) and a ledger from before the columns
+existed all drop nothing. The drop never cascades: an extension something else still uses fails
+the down instead of taking that object with it. The block names the `tracking_table` the
+environment configures when the migration is generated.
 
 > The three-key identity pattern (`id` / `pk_confiture` / `slug`) is the same Trinity pattern Confiture recommends for application tables. See [ARCHITECTURE.md](https://github.com/fraiseql/confiture/blob/main/ARCHITECTURE.md) for the rationale.
 
@@ -144,6 +177,8 @@ $ psql $DATABASE_URL
  checksum            | character varying(64)    |          |
  applied_by          | text                     |          |
  archived_into       | character varying(255)   |          |
+ created_extensions  | text[]                   |          |
+ created_schemas     | text[]                   |          |
 Indexes:
     "tb_confiture_pkey" PRIMARY KEY, btree (id)
     "tb_confiture_pk_confiture_key" UNIQUE CONSTRAINT, btree (pk_confiture)

@@ -26,6 +26,7 @@ from dataclasses import replace
 from typing import assert_never
 
 from confiture.core import backfill_gate
+from confiture.core.created_by_up import RECORDED_COLUMNS, Ledger, guarded_drop
 from confiture.core.ddl_clauses import (
     column_element,
     column_type,
@@ -251,6 +252,22 @@ def _dropping(obj: DDLObject, change: SchemaChange) -> str:
     if (statement := drop_statement(obj)) is not None:
         return f"{statement};\n"
     return _drop(OBJECT_KEYWORD.get(obj.ref.kind, ""), obj.ref.qualified)
+
+
+def _dropping_what_the_up_created(
+    obj: DDLObject, change: SchemaChange, ledger: Ledger | None
+) -> str:
+    """*obj*'s drop, run only if the ledger records that the up created it.
+
+    ``CREATE … IF NOT EXISTS`` does nothing where the object exists, and then the
+    object is someone else's. With no ledger to ask, the drop is a comment.
+    """
+    drop = _dropping(obj, change)
+    if ledger is None:
+        return _comment(
+            f"{obj.ref.kind} {obj.ref.qualified} is left: the up may not have created it"
+        ) + "".join(f"-- {line}\n" for line in drop.splitlines())
+    return guarded_drop(obj.ref.kind, obj.ref.name, drop, ledger)
 
 
 def _drop(keyword: str, name: str) -> str:
@@ -882,10 +899,15 @@ class DifferSQLGenerator:
             case _:
                 assert_never(change)
 
-    def generate_down(self, change: SchemaChange, *, plain_creates: bool = False) -> str | None:
+    def generate_down(
+        self, change: SchemaChange, *, plain_creates: bool = False, ledger: Ledger | None = None
+    ) -> str | None:
         """The DDL that undoes *change*, or ``None`` when no rollback is derived.
 
-        *plain_creates* as for :meth:`generate_up`.
+        *plain_creates* as for :meth:`generate_up`. An extension or a schema the up
+        creates is dropped only when *ledger*'s row records that the up created it
+        (:func:`~confiture.core.created_by_up.guarded_drop`); with no *ledger* the
+        drop is written as a comment, for the author to run if the up created it.
         """
         match change:
             case TableAdded() | TableDropped() | TableRenamed():
@@ -926,7 +948,7 @@ class DifferSQLGenerator:
             ):
                 return _enum_or_sequence_down(change)
             case ObjectAdded() | ObjectDropped() | ObjectReplaced():
-                return _definition_down(change, plain=plain_creates)
+                return _definition_down(change, plain=plain_creates, ledger=ledger)
             case DependentsDropped() | DependentsRecreated():
                 return _rebuild_down(change, plain=plain_creates)
             case _:
@@ -1124,12 +1146,20 @@ def _enum_or_sequence_down(change: EnumOrSequenceChange) -> str | None:
             assert_never(change)
 
 
-def _definition_down(change: DefinitionChange, *, plain: bool) -> str | None:
-    """A create is undone by a drop, a drop by the definition it carried, a replace by the old one."""
+def _definition_down(
+    change: DefinitionChange, *, plain: bool, ledger: Ledger | None = None
+) -> str | None:
+    """A create is undone by a drop, a drop by the definition it carried, a replace by the old one.
+
+    An extension or a schema is the up's to drop only when the up created it: see
+    :mod:`confiture.core.created_by_up`.
+    """
     kind = change.ref.kind
     keyword = OBJECT_KEYWORD.get(kind, "")
     name = change.ref.qualified
     match change:
+        case ObjectAdded(_, obj) if kind in RECORDED_COLUMNS:
+            return _dropping_what_the_up_created(obj, change, ledger)
         case ObjectAdded(_, obj) if kind in DERIVED_KINDS:
             return _dropping(obj, change)
         case ObjectDropped(_, obj, indexes) if kind in DERIVED_KINDS:

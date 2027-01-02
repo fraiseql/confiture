@@ -8,6 +8,7 @@ whose whole definition the differ holds, so it can write the real statement.
 import pglast
 import pytest
 
+from confiture.core.created_by_up import Ledger
 from confiture.core.ddl_objects import OBJECT_KEYWORD, REPLACE_IS_AUTHORS_WORK, DDLObject
 from confiture.core.differ import SchemaDiffer
 from confiture.core.differ_sql import DERIVED_KINDS, DifferSQLGenerator
@@ -555,18 +556,13 @@ class TestEveryKindReappliesAndDrops:
 
     Each up re-applies without error — the kind's own existence clause where
     PostgreSQL has one, a ``duplicate_object`` guard where it has none — and each
-    down drops what the up created, a trigger or policy ``ON`` its table.
+    down drops what the up created, a trigger or policy ``ON`` its table. An
+    extension's and a schema's down are :class:`TestWhatTheUpCreated`'s.
     """
 
     @pytest.mark.parametrize(
         ("kind", "up", "down"),
         [
-            (
-                "extension",
-                "CREATE EXTENSION IF NOT EXISTS pgcrypto;\n",
-                "DROP EXTENSION IF EXISTS pgcrypto;\n",
-            ),
-            ("schema", "CREATE SCHEMA IF NOT EXISTS app;\n", "DROP SCHEMA IF EXISTS app;\n"),
             (
                 "trigger",
                 "CREATE OR REPLACE TRIGGER trg_touch BEFORE UPDATE ON tb_user FOR EACH ROW"
@@ -588,6 +584,17 @@ class TestEveryKindReappliesAndDrops:
         (change,) = SchemaDiffer().compare(BASE, BASE + DERIVED[kind]).changes
         generator = DifferSQLGenerator()
         assert (generator.generate_up(change), generator.generate_down(change)) == (up, down)
+
+    @pytest.mark.parametrize(
+        ("kind", "up"),
+        [
+            ("extension", "CREATE EXTENSION IF NOT EXISTS pgcrypto;\n"),
+            ("schema", "CREATE SCHEMA IF NOT EXISTS app;\n"),
+        ],
+    )
+    def test_an_added_extension_or_schema_reapplies(self, kind: str, up: str) -> None:
+        (change,) = SchemaDiffer().compare(BASE, BASE + DERIVED[kind]).changes
+        assert DifferSQLGenerator().generate_up(change) == up
 
     def test_a_dropped_one_comes_back_guarded(self) -> None:
         (change,) = SchemaDiffer().compare(BASE + DERIVED["policy"], BASE).changes
@@ -720,3 +727,44 @@ class TestAChangeWithNoStatementIsRefused:
     def test_a_kind_whose_redefinition_is_the_authors_renders_nothing(self) -> None:
         obj = _unstated("domain")
         assert DifferSQLGenerator().generate_up(ObjectReplaced(obj.ref, obj, obj)) is None
+
+
+class TestWhatTheUpCreated:
+    """An extension or a schema is dropped only when the ledger says the up created it.
+
+    ``CREATE … IF NOT EXISTS`` does nothing where it exists, and then it is someone
+    else's: the down must not take it from them.
+    """
+
+    @pytest.mark.parametrize(
+        ("kind", "name", "column", "drop"),
+        [
+            ("extension", "pgcrypto", "created_extensions", "DROP EXTENSION IF EXISTS pgcrypto"),
+            ("schema", "app", "created_schemas", "DROP SCHEMA IF EXISTS app"),
+        ],
+    )
+    def test_the_drop_asks_the_ledger_row(
+        self, kind: str, name: str, column: str, drop: str
+    ) -> None:
+        (change,) = SchemaDiffer().compare(BASE, BASE + DERIVED[kind]).changes
+        down = DifferSQLGenerator().generate_down(
+            change, ledger=Ledger("app.tb_confiture", "20260101000000")
+        )
+
+        [statement] = pglast.parse_sql(down)
+        assert type(statement.stmt).__name__ == "DoStmt"
+        body = next(arg.arg.sval for arg in statement.stmt.args if arg.defname == "as")
+        assert "to_regclass('app.tb_confiture') IS NOT NULL" in body
+        assert "FROM app.tb_confiture AS ledger" in body
+        assert "ledger.version = '20260101000000'" in body
+        assert f"to_jsonb(ledger) -> '{column}' ? '{name}'" in body
+        assert f"{drop};" in body
+        assert "CASCADE" not in body
+
+    @pytest.mark.parametrize("kind", ["extension", "schema"])
+    def test_with_no_ledger_the_drop_is_a_comment(self, kind: str) -> None:
+        (change,) = SchemaDiffer().compare(BASE, BASE + DERIVED[kind]).changes
+        down = DifferSQLGenerator().generate_down(change)
+
+        assert pglast.parse_sql(down) == ()
+        assert "the up may not have created it" in down

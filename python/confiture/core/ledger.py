@@ -31,7 +31,7 @@ The asymmetry is the point, not an oversight.
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -39,6 +39,7 @@ from typing import Any
 import psycopg
 from psycopg import sql as pgsql
 
+from confiture.core.created_by_up import Created
 from confiture.core.sql_lexer import name_parts
 from confiture.exceptions import SQLError
 
@@ -502,6 +503,7 @@ class LedgerRow:
     applied_by: str | None = None
     applied_at: Any = None
     reason: str | None = None
+    created: Created = field(default_factory=Created)
 
 
 def record_migration(connection: Any, table: pgsql.Identifier, row: LedgerRow) -> None:
@@ -527,6 +529,15 @@ def record_migration(connection: Any, table: pgsql.Identifier, row: LedgerRow) -
                 {applied_by}
             )
             """)
+        # Written only when the up created something, so a writer that records no
+        # up (a baseline, a squash) never needs the columns a ledger gains here.
+        if row.created:
+            cursor.execute(t"""
+                UPDATE {table:i}
+                SET created_extensions = {list(row.created.extensions)}::text[],
+                    created_schemas = {list(row.created.schemas)}::text[]
+                WHERE version = {row.version}
+                """)
 
 
 #: The rows that are not history. A row ``migrate squash`` archived into a baseline

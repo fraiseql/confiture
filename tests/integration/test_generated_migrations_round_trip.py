@@ -194,12 +194,21 @@ class TestDefinitionKinds:
         assert conn.execute(self.PRESENT).fetchone() == (6,)
 
     def test_the_down_removes_them(self, fresh_database: str, tmp_path: Path) -> None:
+        """All but the extension and the schema, which only a ledger row vouches the up created.
+
+        The files are applied by hand here, so no row records them and the down leaves
+        both (``test_created_by_up_live`` runs them through ``migrate up``).
+        """
         up, down = _generated(tmp_path, self.OLD, self.NEW)
         conn = psycopg.connect(fresh_database, autocommit=True)
         _apply(conn, self.OLD)
         _apply(conn, up)
         _apply(conn, down)
-        assert conn.execute(self.PRESENT).fetchone() == (0,)
+        assert conn.execute(self.PRESENT).fetchone() == (2,)
+        assert conn.execute(
+            "SELECT EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pgcrypto'),"
+            " EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'app')"
+        ).fetchone() == (True, True)
 
 
 class TestIndexes:

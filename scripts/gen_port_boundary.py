@@ -49,6 +49,7 @@ ROWS: dict[str, tuple[str, str]] = {
     "view_facts.py": (CRATE, TRANSFORM),
     "change_set": (CRATE, TRANSFORM),
     "cor_extractor.py": (CRATE, TRANSFORM),
+    "created_by_up.py": (CRATE, TRANSFORM),
     "created_relations.py": (CRATE, TRANSFORM),
     "data_assertions.py": (CRATE, TRANSFORM),
     "ddl_clauses.py": (CRATE, TRANSFORM),

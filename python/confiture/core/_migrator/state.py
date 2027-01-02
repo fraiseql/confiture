@@ -72,7 +72,9 @@ def initialize(migrator: EngineHost) -> None:
                     execution_time_ms INTEGER,
                     checksum VARCHAR(64),
                     applied_by TEXT,
-                    archived_into VARCHAR(255)
+                    archived_into VARCHAR(255),
+                    created_extensions TEXT[],
+                    created_schemas TEXT[]
                 )
                 """)
 
@@ -94,6 +96,12 @@ def initialize(migrator: EngineHost) -> None:
             migrator._execute_sql(
                 t"ALTER TABLE {migrator._table_ident:i} "
                 t"ADD COLUMN IF NOT EXISTS archived_into VARCHAR(255)"
+            )
+            # The extensions and schemas an up created, which its down may drop.
+            migrator._execute_sql(
+                t"ALTER TABLE {migrator._table_ident:i} "
+                t"ADD COLUMN IF NOT EXISTS created_extensions TEXT[], "
+                t"ADD COLUMN IF NOT EXISTS created_schemas TEXT[]"
             )
 
         migrator.connection.commit()
